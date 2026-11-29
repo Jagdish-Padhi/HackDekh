@@ -39,7 +39,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed top-24 right-0 sm:right-4 z-[9999] pointer-events-none flex flex-col items-end gap-3 w-full sm:max-w-sm px-4 sm:px-0">
+      <div className="fixed top-16 sm:top-20 right-0 sm:right-4 z-[9999] pointer-events-none flex flex-col items-end gap-2.5 w-full sm:max-w-sm px-3 sm:px-0">
         <AnimatePresence mode="wait">
           {activeToast && (
             <ToastBanner key={activeToast.id} toast={activeToast} onClose={closeToast} />
@@ -82,15 +82,15 @@ const ToastBanner: React.FC<{ toast: Toast; onClose: () => void }> = ({ toast, o
 
   return (
     <motion.div
-      initial={{ x: 300, opacity: 0, scale: 0.95 }}
-      animate={{ x: 0, opacity: 1, scale: 1 }}
-      exit={{ x: 300, opacity: 0, scale: 0.95 }}
-      transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-      className="pointer-events-auto w-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-800/80 shadow-lg rounded-lg overflow-hidden relative flex flex-col"
+      initial={{ y: -12, opacity: 0, scale: 0.98 }}
+      animate={{ y: 0, opacity: 1, scale: 1 }}
+      exit={{ y: -12, opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className="pointer-events-auto w-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-800/80 shadow-lg rounded-xl overflow-hidden relative flex flex-col"
     >
-      <div className="p-4 flex items-start gap-3">
+      <div className="p-3 sm:p-3.5 flex items-start gap-2.5 sm:gap-3">
         {/* Status Icon */}
-        <div className={`flex items-center justify-center rounded-lg ${iconBgClass} p-2 shrink-0 mt-0.5`}>
+        <div className={`flex items-center justify-center rounded-lg ${iconBgClass} p-1.5 sm:p-2 shrink-0 mt-0.5`}>
           {isError ? (
             <AlertTriangle className="h-4 w-4" />
           ) : isSuccess ? (
@@ -105,7 +105,7 @@ const ToastBanner: React.FC<{ toast: Toast; onClose: () => void }> = ({ toast, o
           <span className={`text-[10px] font-bold uppercase tracking-wider ${labelColorClass}`}>
             {title}
           </span>
-          <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 leading-relaxed break-words">
+          <p className="text-xs sm:text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 leading-snug break-words">
             {toast.message}
           </p>
         </div>

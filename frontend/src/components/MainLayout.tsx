@@ -145,11 +145,11 @@ const Shell = ({ children }: MainLayoutProps) => {
             <button
                 type="button"
                 onClick={handleBackToTop}
-                className={`fixed bottom-20 right-4 lg:bottom-5 z-50 inline-flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full btn-brand-primary ${showBackToTop ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}
+                className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 lg:bottom-5 lg:right-4 z-50 inline-flex h-9 w-9 lg:h-11 lg:w-11 items-center justify-center rounded-full btn-brand-primary ${showBackToTop ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}
                 aria-label="Back to top"
                 title="Back to top"
             >
-                <ArrowUp className="h-5 w-5" />
+                <ArrowUp className="h-4 w-4 lg:h-5 lg:w-5" />
             </button>
 
             <div className="relative z-10 grid flex-1 pt-14 lg:grid-cols-[auto_1fr] lg:pt-16">

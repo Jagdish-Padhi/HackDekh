@@ -42,6 +42,9 @@ axiosInstance.interceptors.response.use(
                 requestUrl.includes('/users/login') ||
                 requestUrl.includes('/users/register') ||
                 requestUrl.includes('/users/verify-email') ||
+                requestUrl.includes('/users/resend-verification') ||
+                requestUrl.includes('/users/forgot-password') ||
+                requestUrl.includes('/users/reset-password') ||
                 requestUrl.includes('/users/auth/');
 
             if (!isAuthEndpoint) {

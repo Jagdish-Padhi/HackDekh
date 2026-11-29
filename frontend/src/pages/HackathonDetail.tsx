@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Calendar,
@@ -282,14 +282,17 @@ export default function HackathonDetailPage() {
     ? evaluateHackathonFit(hackathon, activePreferences)
     : null;
 
+  const location = useLocation();
+  const isFromTracker = (location.state as { from?: string } | null)?.from === "tracker";
+
   return (
     <div className="mx-auto w-full max-w-4xl py-6 space-y-6">
       <Link
-        to="/hackathons"
+        to={isFromTracker ? "/tracker" : "/hackathons"}
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Hackathons
+        {isFromTracker ? "Back to Tracker" : "Back to Hackathons"}
       </Link>
 
       <div className="rounded-xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/60 space-y-6">
