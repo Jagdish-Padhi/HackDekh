@@ -304,22 +304,39 @@ export async function githubAuthService(code: string) {
   });
 
   const primaryEmailObj =
-    emailsResponse.data.find((e: any) => e.primary && e.verified) || emailsResponse.data[0];
-  const email = primaryEmailObj ? primaryEmailObj.email : `${githubUser.login}@github.com`;
+    emailsResponse.data.find((e: any) => e.primary && e.verified) ||
+    emailsResponse.data.find((e: any) => e.verified);
+  if (!primaryEmailObj?.email) {
+    throw new ApiError(400, 'A verified GitHub email is required to sign in.');
+  }
+  const email = String(primaryEmailObj.email).toLowerCase();
+  const githubId = String(githubUser.id);
 
-  let user = await User.findOne({
-    $or: [{ email: email.toLowerCase() }, { username: githubUser.login.toLowerCase() }],
-  });
+  let user =
+    (await User.findOne({ githubId })) ||
+    (await User.findOne({ email }));
 
   if (!user) {
+    const baseUsername =
+      String(githubUser.login || email.split('@')[0] || 'hacker')
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '')
+        .slice(0, 15) || 'hacker';
+    let username = baseUsername;
+    let counter = 1;
+    while (await User.findOne({ username })) {
+      username = `${baseUsername}${counter}`;
+      counter++;
+    }
+
     const randomPassword = randomBytes(32).toString('hex');
     user = await User.create({
-      username: githubUser.login.toLowerCase(),
+      username,
       fullName: githubUser.name || githubUser.login,
-      email: email.toLowerCase(),
+      email,
       password: randomPassword,
       avatar: githubUser.avatar_url || '',
-      githubId: String(githubUser.id),
+      githubId,
       authProvider: 'github',
       isEmailVerified: true,
       role: 'hacker',
@@ -327,7 +344,7 @@ export async function githubAuthService(code: string) {
   } else {
     let needsSave = false;
     if (!(user as any).githubId) {
-      (user as any).githubId = String(githubUser.id);
+      (user as any).githubId = githubId;
       needsSave = true;
     }
     if (!(user as any).isEmailVerified) {
@@ -360,15 +377,20 @@ export async function googleAuthService(idToken: string) {
   if (!email) {
     throw new ApiError(400, 'Unable to retrieve email from Google authentication');
   }
+  if (!verifiedPayload.emailVerified) {
+    throw new ApiError(400, 'Google account email must be verified');
+  }
 
-  let user = await User.findOne({ email });
+  let user =
+    (await User.findOne({ googleId: verifiedPayload.uid })) ||
+    (await User.findOne({ email }));
 
   if (!user) {
     const emailPrefix = email.split('@')[0] || 'hacker';
     const rawName = verifiedPayload.name || emailPrefix;
     const baseUsername = rawName
       .toLowerCase()
-      .replace(/[^az0-9_]/g, '')
+      .replace(/[^a-z0-9_]/g, '')
       .slice(0, 15) || 'hacker';
 
     let username = baseUsername;
@@ -417,18 +439,19 @@ export async function googleAuthService(idToken: string) {
 }
 
 export async function searchUsersService(currentUserId: string, query: string) {
-  const sanitizedQuery = query.trim();
-  if (!sanitizedQuery) return [];
+  const sanitizedQuery = typeof query === 'string' ? query.trim() : '';
+  if (sanitizedQuery.length < 2) return [];
+
+  const escapedQuery = sanitizedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   return User.find({
     _id: { $ne: currentUserId },
     $or: [
-      { username: { $regex: sanitizedQuery, $options: 'i' } },
-      { fullName: { $regex: sanitizedQuery, $options: 'i' } },
-      { email: { $regex: sanitizedQuery, $options: 'i' } },
+      { username: { $regex: `^${escapedQuery}`, $options: 'i' } },
+      { fullName: { $regex: escapedQuery, $options: 'i' } },
     ],
   })
-    .select('username fullName email')
+    .select('username fullName')
     .limit(10);
 }
 

@@ -30,6 +30,10 @@ app.get("/api/v1/ping", (req, res) => {
   res.status(200).json({ success: true, message: "pong" });
 });
 
+app.use((_req, res) => {
+  res.status(404).json({ success: false, message: "Route not found" });
+});
+
 app.use(globalErrorHandler);
 
 export { app };

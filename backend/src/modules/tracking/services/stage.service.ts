@@ -56,13 +56,6 @@ async function autoUpdateTeamHackathonStatus(thId: string) {
         return;
     }
 
-    const allQualified = competitiveStages.every(s => s.result === 'qualified');
-    if (allQualified) {
-        th.status = 'won';
-        await th.save();
-        return;
-    }
-
     if (competitiveStages.length >= 2) {
         const lastStage = competitiveStages[competitiveStages.length - 1];
         const priorStages = competitiveStages.slice(0, -1);
@@ -75,7 +68,8 @@ async function autoUpdateTeamHackathonStatus(thId: string) {
         }
     }
 
-    if (th.status !== 'tracking' && ['eliminated', 'finalist', 'won'].includes(th.status)) {
+    // Never auto-infer 'won' from partial stages (Round 1 of 1); keep 'active' unless owner marks 'won'.
+    if (th.status !== 'tracking' && th.status !== 'won' && ['eliminated', 'finalist'].includes(th.status)) {
         th.status = 'active';
         await th.save();
     }

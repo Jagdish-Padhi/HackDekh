@@ -183,17 +183,20 @@ export async function addMembers(teamId: string, ownerId: Types.ObjectId, member
         .populate('members', 'username fullName email');
 }
 
-export async function removeMember(teamId: string, ownerId: Types.ObjectId, memberId: string) {
+export async function removeMember(teamId: string, requesterId: Types.ObjectId, memberId: string) {
     if (!Types.ObjectId.isValid(teamId) || !Types.ObjectId.isValid(memberId)) {
         return null;
     }
 
-    if (String(ownerId) === memberId) {
-        return null;
-    }
+    const isSelfLeave = String(requesterId) === memberId;
+
+    // Non-owner members can leave the team themselves; owners must delete/transfer instead
+    const filter = isSelfLeave
+        ? { _id: teamId, owner: { $ne: requesterId }, members: requesterId }
+        : { _id: teamId, owner: requesterId };
 
     const updatedTeam = await Team.findOneAndUpdate(
-        { _id: teamId, owner: ownerId },
+        filter,
         { $pull: { members: new Types.ObjectId(memberId) } },
         { returnDocument: 'after' }
     )
