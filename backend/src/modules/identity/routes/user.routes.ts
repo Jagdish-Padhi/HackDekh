@@ -31,7 +31,7 @@ router.post("/reset-password", authRateLimiter, resetPassword);
 router.post("/auth/github", authRateLimiter, githubAuth);
 router.post("/auth/google", authRateLimiter, googleAuth);
 router.post("/logout", verifyJWT, logoutUser);
-router.post("/refresh", authRateLimiter, refreshAccessToken);
+router.post("/refresh", refreshAccessToken);
 router.get("/me", verifyJWT, getCurrentUser);
 router.get("/search", verifyJWT, searchRateLimiter, searchUsers);
 router.post("/change-password", verifyJWT, authRateLimiter, changeCurrentPassword);

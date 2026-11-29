@@ -9,10 +9,12 @@ type ErrorLike = {
     keyValue?: Record<string, unknown>;
 };
 
-export const globalErrorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const globalErrorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     const safeErr = err as ErrorLike;
     let statusCode = safeErr.statusCode || 500;
-    let message = safeErr.message || "Internal server error";
+    let message = statusCode >= 500 && !(err instanceof Error && 'statusCode' in err)
+        ? "Internal server error"
+        : (safeErr.message || "Internal server error");
 
     // Handle Mongoose validation errors
     if (safeErr.name === "ValidationError" && safeErr.errors) {
@@ -37,6 +39,10 @@ export const globalErrorHandler: ErrorRequestHandler = (err, _req, res, _next) =
         console.error("[DEBUG] Mongoose CastError details:", err);
         statusCode = 400;
         message = "Invalid ID format";
+    }
+
+    if (statusCode >= 500) {
+        console.error(`[Error ${statusCode}] ${req.method} ${req.originalUrl}:`, err);
     }
 
     res.status(statusCode).json({

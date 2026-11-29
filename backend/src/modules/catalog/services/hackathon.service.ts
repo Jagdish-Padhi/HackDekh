@@ -247,7 +247,8 @@ export const getHackathonsService = async (filters: HackathonQueryFilters): Prom
   }
 
   if (search) {
-    const searchRegex = new RegExp(search, "i");
+    const safeSearch = escapeRegExp(String(search).slice(0, 100));
+    const searchRegex = new RegExp(safeSearch, "i");
     conditions.push({
       $or: [
         { title: { $regex: searchRegex } },

@@ -7,6 +7,8 @@ import {
   Trophy,
   CheckCircle2,
   Check,
+  Users,
+  ChevronRight,
 } from "lucide-react";
 import { useCache } from "../context";
 import { USER_CACHE_TTL_MS } from "../context/CacheContext";
@@ -49,6 +51,7 @@ export default function DashboardPage() {
   const isInitialMountRef = useRef(true);
 
   const [participations, setParticipations] = useState<Participation[]>(dashboardData?.participations || []);
+  const [userTeams, setUserTeams] = useState<Team[]>([]);
   const [loadingData, setLoadingData] = useState<boolean>(!dashboardData);
 
   // Clear pageActions so upper bar stays clean
@@ -63,6 +66,7 @@ export default function DashboardPage() {
     }
     try {
       const teamsRes = await teamApi.getUserTeams();
+      setUserTeams(teamsRes);
 
       const teamParticipations = await Promise.all(
         teamsRes.map(async (team) => {
@@ -170,6 +174,24 @@ export default function DashboardPage() {
     { label: "Registered", value: registeredCount, icon: Trophy },
     { label: "Completed", value: finishedCount, icon: CheckCircle2 },
   ];
+
+  const teamQuickList = useMemo(() => {
+    const map = new Map<string, { team: Team; activeCount: number; totalCount: number }>();
+    userTeams.forEach((t) => {
+      map.set(t._id, { team: t, activeCount: 0, totalCount: 0 });
+    });
+    participations.forEach((p) => {
+      const t = p.teamInfo;
+      if (!t?._id) return;
+      const existing = map.get(t._id) || { team: t, activeCount: 0, totalCount: 0 };
+      existing.totalCount += 1;
+      if (p.status === "active") existing.activeCount += 1;
+      map.set(t._id, existing);
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => b.activeCount - a.activeCount || b.totalCount - a.totalCount
+    );
+  }, [userTeams, participations]);
 
   return (
     <div className="mx-auto w-full max-w-7xl px-0 sm:px-2 lg:px-6 py-1 sm:py-2 h-[calc(100dvh-10.25rem)] lg:h-[calc(100vh-5.5rem)] overflow-hidden flex flex-col relative">
@@ -288,6 +310,39 @@ export default function DashboardPage() {
                 );
               })}
             </div>
+
+            {teamQuickList.length > 0 && (
+              <div className="hidden lg:flex flex-col rounded-xl border border-zinc-200 bg-white p-3.5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/60">
+                <div className="flex items-center justify-between px-1 mb-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                    <Users className="h-3.5 w-3.5" />
+                    Your Teams
+                  </span>
+                  <span className="text-[11px] font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
+                    {teamQuickList.length}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {teamQuickList.map(({ team, activeCount, totalCount }) => (
+                    <Link
+                      key={team._id}
+                      to={`/teams?teamId=${team._id}`}
+                      className="group flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                    >
+                      <span className="font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
+                        {team.name}
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[11px] font-medium tabular-nums text-zinc-400 dark:text-zinc-500">
+                          {activeCount > 0 ? `${activeCount} active` : `${totalCount} tracked`}
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 text-zinc-400 group-hover:text-blue-500 transition-colors" />
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -7,7 +7,8 @@ import {
   Trash2,
   ExternalLink,
   Check,
-  Flag,
+  CheckCircle2,
+  Trophy,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth, useToast, useCache } from "../context";
@@ -15,7 +16,8 @@ import { USER_CACHE_TTL_MS } from "../context/CacheContext";
 import { usePageChrome } from "../context/pageChrome";
 import { teamApi } from "../services";
 import AppDropdown from "../components/AppDropdown";
-import type { Team, TeamHackathon } from "../types";
+import StageEditModal from "../components/StageEditModal";
+import type { Stage, Team, TeamHackathon } from "../types";
 import posthog, { isPostHogEnabled } from "../posthog";
 import { useSeo } from "../utils/useSeo";
 
@@ -52,6 +54,14 @@ export default function TrackerPage() {
 
   // Status Change State
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+
+  // Stage Edit Modal State
+  const [editingStage, setEditingStage] = useState<{
+    teamId: string;
+    participationId: string;
+    hackathonTitle: string;
+    stage: Stage;
+  } | null>(null);
 
   const isMountedRef = useRef(true);
 
@@ -210,8 +220,14 @@ export default function TrackerPage() {
     return () => setPageActions(null);
   }, [pageActions, setPageActions]);
 
-  // Update Status
+  // Update Status (optimistic)
   const handleUpdateStatus = async (participationId: string, teamId: string, nextStatus: string) => {
+    const prevParticipations = participations;
+    const optimistic = participations.map((p) =>
+      p._id === participationId ? { ...p, status: nextStatus as TeamHackathon["status"] } : p
+    );
+    setParticipations(optimistic);
+    setTrackerData(optimistic);
     setUpdatingStatusId(participationId);
     try {
       await teamApi.updateStatus(teamId, participationId, nextStatus as any);
@@ -220,9 +236,10 @@ export default function TrackerPage() {
         posthog.capture('hackathon_registration_confirmed');
       }
       showToast(`Status updated to "${nextStatus}" successfully!`, "success");
-      await loadTrackerData(true);
     } catch (error: any) {
       console.error("Failed to update status", error);
+      setParticipations(prevParticipations);
+      setTrackerData(prevParticipations);
       showToast(error.response?.data?.message || "Failed to update status", "error");
     } finally {
       setUpdatingStatusId(null);
@@ -237,19 +254,26 @@ export default function TrackerPage() {
 
   const handleConfirmUntrack = async () => {
     if (!participationToUntrack) return;
-    setIsUntracking(true);
+    const target = participationToUntrack;
+    const prevParticipations = participations;
+    const nextParticipations = participations.filter((p) => p._id !== target.id);
+
+    // Optimistically remove from UI and close modal immediately
+    setParticipations(nextParticipations);
+    setTrackerData(nextParticipations);
+    setShowUntrackModal(false);
+    setParticipationToUntrack(null);
+    setIsUntracking(false);
+
     try {
-      await teamApi.unlinkHackathon(participationToUntrack.teamId, participationToUntrack.hackathonId);
+      await teamApi.unlinkHackathon(target.teamId, target.hackathonId);
       invalidateUserCaches();
-      showToast(`Successfully stopped tracking "${participationToUntrack.title}"`, "success");
-      setShowUntrackModal(false);
-      setParticipationToUntrack(null);
-      await loadTrackerData(true);
+      showToast(`Successfully stopped tracking "${target.title}"`, "success");
     } catch (error: any) {
       console.error("Failed to untrack", error);
+      setParticipations(prevParticipations);
+      setTrackerData(prevParticipations);
       showToast(error.response?.data?.message || "Failed to untrack", "error");
-    } finally {
-      setIsUntracking(false);
     }
   };
 
@@ -311,18 +335,28 @@ export default function TrackerPage() {
       {/* Main List */}
       <div className="space-y-3">
         {filteredParticipations.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50/50 p-10 sm:p-14 text-center dark:border-zinc-700 dark:bg-zinc-950/20 max-w-2xl mx-auto mt-4">
-            <Flag className="mx-auto h-10 w-10 text-zinc-400" />
-            <h3 className="mt-3 text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100">No tracked hackathons found</h3>
-            <p className="mx-auto mt-1.5 max-w-sm text-xs text-zinc-600 dark:text-zinc-400 leading-normal">
-              Tracked hackathons in the {activeSubTab === "tracking" ? "Tracking Queue" : activeSubTab === "active" ? "Registered Workspace" : "Finished"} category will appear here.
+          <div className="py-16 sm:py-20 px-4 text-center max-w-sm mx-auto">
+            {activeSubTab === "tracking" ? (
+              <Calendar className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+            ) : activeSubTab === "active" ? (
+              <CheckCircle2 className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+            ) : (
+              <Trophy className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+            )}
+            <h3 className="mt-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+              {activeSubTab === "tracking"
+                ? "Nothing in your queue"
+                : activeSubTab === "active"
+                ? "No registered hackathons"
+                : "No finished hackathons yet"}
+            </h3>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              {activeSubTab === "tracking"
+                ? "Track hackathons from the catalog to monitor registration deadlines here."
+                : activeSubTab === "active"
+                ? "Mark a queued hackathon as registered to track its competitive rounds."
+                : "Completed hackathons and final results will appear here."}
             </p>
-            <Link
-              to="/hackathons"
-              className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-500/10 transition hover:bg-blue-500 hover:-translate-y-0.5 cursor-pointer"
-            >
-              Browse Hackathons to Track
-            </Link>
           </div>
         ) : (
           <div className="space-y-3">
@@ -365,6 +399,7 @@ export default function TrackerPage() {
                         {part.hackathon.slug ? (
                           <Link
                             to={`/hackathons/${encodeURIComponent(part.hackathon.slug)}`}
+                            state={{ from: "tracker" }}
                             className="block text-sm font-bold text-zinc-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate"
                             title={part.hackathon.title}
                           >
@@ -501,11 +536,25 @@ export default function TrackerPage() {
                               : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400";
 
                             return (
-                              <Link
+                              <button
                                 key={stage._id}
-                                to={`/teams?teamId=${part.teamInfo._id}&tab=Stages&participationId=${part._id}&stageId=${stage._id}`}
-                                title={stage.name}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50/60 px-2.5 py-1.5 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-zinc-700 transition-colors min-w-0"
+                                type="button"
+                                disabled={isTracking}
+                                onClick={() => {
+                                  if (isTracking) return;
+                                  setEditingStage({
+                                    teamId: part.teamInfo._id,
+                                    participationId: part._id,
+                                    hackathonTitle: part.hackathon.title,
+                                    stage,
+                                  });
+                                }}
+                                title={isTracking ? "Mark as registered to edit stages" : stage.name}
+                                className={`w-full text-left flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50/60 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950/60 transition-colors min-w-0 ${
+                                  isTracking
+                                    ? "cursor-not-allowed opacity-75"
+                                    : "hover:border-zinc-300 dark:hover:border-zinc-700 cursor-pointer"
+                                }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span className={`inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${badgeCls}`}>
@@ -520,7 +569,7 @@ export default function TrackerPage() {
                                     {new Date(stage.deadline).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                                   </span>
                                 )}
-                              </Link>
+                              </button>
                             );
                           })}
                         </div>
@@ -579,6 +628,42 @@ export default function TrackerPage() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Stage Edit Modal */}
+      <StageEditModal
+        isOpen={!!editingStage}
+        teamId={editingStage?.teamId || ""}
+        participationId={editingStage?.participationId || ""}
+        hackathonTitle={editingStage?.hackathonTitle || ""}
+        stage={editingStage?.stage || null}
+        onClose={() => setEditingStage(null)}
+        onStageUpdated={(updatedStage) => {
+          if (!editingStage) return;
+          const next = participations.map((p) =>
+            p._id === editingStage.participationId
+              ? {
+                  ...p,
+                  stages: p.stages.map((s) => (s._id === updatedStage._id ? updatedStage : s)),
+                }
+              : p
+          );
+          setParticipations(next);
+          setTrackerData(next);
+        }}
+        onStageDeleted={(deletedStageId) => {
+          if (!editingStage) return;
+          const next = participations.map((p) =>
+            p._id === editingStage.participationId
+              ? {
+                  ...p,
+                  stages: p.stages.filter((s) => s._id !== deletedStageId),
+                }
+              : p
+          );
+          setParticipations(next);
+          setTrackerData(next);
+        }}
+      />
         </>
       )}
     </div>

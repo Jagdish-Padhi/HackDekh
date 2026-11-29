@@ -10,7 +10,6 @@ import {
   Loader2,
   Trash2,
   Users,
-  Flag,
   Search,
   CheckCircle2,
   XCircle,
@@ -18,14 +17,16 @@ import {
   X,
   AlertTriangle,
   RotateCcw,
-  Check
+  Check,
+  Trophy,
 } from "lucide-react";
 import { useAuth, useCache, useToast } from "../context";
 import { USER_CACHE_TTL_MS } from "../context/CacheContext";
 import { usePageChrome } from "../context/pageChrome";
 import { useSeo } from "../utils/useSeo";
 import { teamApi } from "../services";
-import type { Team, TeamHackathon } from "../types";
+import StageEditModal from "../components/StageEditModal";
+import type { Stage, Team, TeamHackathon } from "../types";
 import { motion, AnimatePresence } from "framer-motion";
 
 const teamTabs = ["Hackathons", "Members", "Settings"] as const;
@@ -163,7 +164,7 @@ export default function TeamsPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const { teamsData, teamsFetchedAt, setTeamsData } = useCache();
+  const { teamsData, teamsFetchedAt, setTeamsData, invalidateUserCaches } = useCache();
 
   // Core Data States
   const [teams, setTeams] = useState<Team[]>(teamsData?.teams || []);
@@ -197,7 +198,7 @@ export default function TeamsPage() {
   const [workspaceMessage, setWorkspaceMessage] = useState<string | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [selectedParticipationId, setSelectedParticipationId] = useState<string>("");
-  const [stripSort, setStripSort] = useState<'most_qualified' | 'latest' | 'oldest'>('latest');
+  const [hackathonFilter, setHackathonFilter] = useState<'all' | 'active' | 'tracking' | 'qualified'>('all');
 
   const [regeneratingCode, setRegeneratingCode] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -217,6 +218,14 @@ export default function TeamsPage() {
     stageId: string;
     stageName: string;
   } | null>(null);
+
+  // Stage Edit Modal state
+  const [editingStage, setEditingStage] = useState<{
+    teamId: string;
+    participationId: string;
+    hackathonTitle: string;
+    stage: Stage;
+  } | null>(null);
   const [isDeletingStage, setIsDeletingStage] = useState(false);
 
   // Settings sub-navigation
@@ -232,29 +241,32 @@ export default function TeamsPage() {
 
   const selectedTeam = useMemo(() => teams.find((team) => team._id === selectedTeamId) || null, [teams, selectedTeamId]);
 
-  // Sort participations and assign sequence numbers based on createdAt (earliest = #1)
+  const isQualifiedParticipation = (p: TeamHackathon) =>
+    p.status !== 'tracking' &&
+    (['won', 'finalist'].includes(p.status) ||
+      p.stages.some((s) => !isRegistrationStage(s.name) && s.result === 'qualified'));
+
+  const hackathonFilterCounts = useMemo(() => {
+    return {
+      all: teamParticipations.length,
+      active: teamParticipations.filter((p) => p.status === 'active').length,
+      tracking: teamParticipations.filter((p) => p.status === 'tracking').length,
+      qualified: teamParticipations.filter(isQualifiedParticipation).length,
+    };
+  }, [teamParticipations]);
+
+  // Assign stable sequence numbers (earliest = #1), show latest first, and filter by status
   const sortedParticipations = useMemo(() => {
-    // First, sort by createdAt ascending to assign stable sequence numbers
     const withIndex = [...teamParticipations]
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map((p, i) => ({ ...p, seqNum: i + 1 }));
+      .map((p, i) => ({ ...p, seqNum: i + 1 }))
+      .reverse();
 
-    // Then apply the user's chosen sort
-    if (stripSort === 'most_qualified') {
-      const qualScore = (p: TeamParticipation) => {
-        const compStages = p.stages.filter(s => !isRegistrationStage(s.name));
-        const qualified = compStages.filter(s => s.result === 'qualified').length;
-        const total = compStages.length || 1;
-        return qualified / total;
-      };
-      return [...withIndex].sort((a, b) => qualScore(b) - qualScore(a));
-    }
-    if (stripSort === 'oldest') {
-      return withIndex; // already ascending
-    }
-    // 'latest' — reverse chronological
-    return [...withIndex].reverse();
-  }, [teamParticipations, stripSort]);
+    if (hackathonFilter === 'active') return withIndex.filter((p) => p.status === 'active');
+    if (hackathonFilter === 'tracking') return withIndex.filter((p) => p.status === 'tracking');
+    if (hackathonFilter === 'qualified') return withIndex.filter(isQualifiedParticipation);
+    return withIndex;
+  }, [teamParticipations, hackathonFilter]);
 
   const loadTeams = async (isSilent = false) => {
     if (!isSilent) {
@@ -284,8 +296,12 @@ export default function TeamsPage() {
         allParticipations: participationsMap,
       });
 
-      // Preserve selected team if it exists in the new teams list, otherwise default to empty grid
-      setSelectedTeamId((current) => data.some(t => t._id === current) ? current : "");
+      // Preserve selected team (including URL ?teamId=) if it exists in the new teams list
+      const urlTeamId = searchParams.get("teamId") || "";
+      setSelectedTeamId((current) => {
+        const target = current || urlTeamId;
+        return data.some(t => t._id === target) ? target : "";
+      });
     } catch (error) {
       console.error("Failed to load teams", error);
     } finally {
@@ -298,9 +314,10 @@ export default function TeamsPage() {
 
     const cachedParticipations = allParticipations[teamId];
     const team = teams.find((candidate) => candidate._id === teamId);
+    const fallbackTeam = team || ({ _id: teamId, name: "Team" } as Team);
 
-    if (cachedParticipations && team) {
-      setTeamParticipations(cachedParticipations.map((participation) => ({ ...participation, teamInfo: team })));
+    if (cachedParticipations) {
+      setTeamParticipations(cachedParticipations.map((participation) => ({ ...participation, teamInfo: fallbackTeam })));
     }
 
     if (!cachedParticipations && !isSilent) {
@@ -308,18 +325,16 @@ export default function TeamsPage() {
     }
     try {
       const participations = await teamApi.getTeamHackathons(teamId);
-      if (team) {
-        const mapped = participations.map((participation) => ({ ...participation, teamInfo: team }));
-        setTeamParticipations(mapped);
+      const mapped = participations.map((participation) => ({ ...participation, teamInfo: fallbackTeam }));
+      setTeamParticipations(mapped);
 
-        // Update local map as well
-        setAllParticipations(prev => ({ ...prev, [teamId]: participations }));
+      // Update local map as well
+      setAllParticipations(prev => ({ ...prev, [teamId]: participations }));
+      if (teams.length > 0) {
         setTeamsData({
           teams,
           allParticipations: { ...allParticipations, [teamId]: participations },
         });
-      } else {
-        setTeamParticipations([]);
       }
     } catch (error) {
       console.error("Failed to load team workspace", error);
@@ -330,6 +345,16 @@ export default function TeamsPage() {
       setLoadingTeamData(false);
     }
   };
+
+  // Keep teamParticipations hydrated once teams / allParticipations finish loading (fixes ?teamId= deep link)
+  useEffect(() => {
+    if (!selectedTeamId) return;
+    const list = allParticipations[selectedTeamId];
+    const team = teams.find((t) => t._id === selectedTeamId);
+    if (list && team) {
+      setTeamParticipations(list.map((p) => ({ ...p, teamInfo: team })));
+    }
+  }, [selectedTeamId, teams, allParticipations]);
 
   useEffect(() => {
     const isFresh = !!teamsData && Date.now() - teamsFetchedAt < USER_CACHE_TTL_MS;
@@ -546,20 +571,25 @@ export default function TeamsPage() {
             </div>
           </div>
 
-          {/* Center: Sort controls — flex-1 + justify-center keeps it truly centered */}
+          {/* Center: Meaningful Status Filters with live counts */}
           <div className="flex-1 flex items-center justify-center">
             {activeTab === "Hackathons" && teamParticipations.length > 0 && (
               <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/60 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                {(['latest', 'oldest', 'most_qualified'] as const).map((opt) => (
+                {([
+                  { id: 'all', label: `All (${hackathonFilterCounts.all})` },
+                  { id: 'active', label: `Registered (${hackathonFilterCounts.active})` },
+                  { id: 'tracking', label: `Queue (${hackathonFilterCounts.tracking})` },
+                  { id: 'qualified', label: `Qualified (${hackathonFilterCounts.qualified})` },
+                ] as const).map((opt) => (
                   <button
-                    key={opt}
-                    onClick={() => setStripSort(opt)}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${stripSort === opt
+                    key={opt.id}
+                    onClick={() => setHackathonFilter(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${hackathonFilter === opt.id
                       ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-300'
+                      : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
                       }`}
                   >
-                    {opt === 'most_qualified' ? 'Qualified' : opt === 'latest' ? 'Latest' : 'Oldest'}
+                    {opt.label}
                   </button>
                 ))}
               </div>
@@ -633,7 +663,7 @@ export default function TeamsPage() {
         </button>
       </div>
     );
-  }, [searchQuery, selectedTeamId, selectedTeam, activeTab, stripSort, teamParticipations.length]);
+  }, [searchQuery, selectedTeamId, selectedTeam, activeTab, hackathonFilter, hackathonFilterCounts]);
 
   useEffect(() => {
     setPageActions(pageActions);
@@ -743,25 +773,29 @@ export default function TeamsPage() {
     const part = teamParticipations.find(p => p._id === participationToUntrack.id);
     if (!part) return;
 
-    setIsUntracking(true);
+    const targetTitle = participationToUntrack.title;
+    const prevTeamParticipations = teamParticipations;
+    const prevAllParticipations = allParticipations;
+
+    // Optimistically remove from UI and close modal immediately
+    setTeamParticipations(current => current.filter(p => p._id !== part._id));
+    setAllParticipations(current => ({
+      ...current,
+      [selectedTeam._id]: (current[selectedTeam._id] || []).filter(p => p._id !== part._id)
+    }));
+    setShowUntrackConfirmModal(false);
+    setParticipationToUntrack(null);
+    setIsUntracking(false);
+
     try {
       await teamApi.unlinkHackathon(selectedTeam._id, part.hackathon._id);
-
-      // Update local states
-      setTeamParticipations(current => current.filter(p => p._id !== part._id));
-      setAllParticipations(current => ({
-        ...current,
-        [selectedTeam._id]: (current[selectedTeam._id] || []).filter(p => p._id !== part._id)
-      }));
-
-      showToast(`Successfully untracked "${participationToUntrack.title}"`, "success");
-      setShowUntrackConfirmModal(false);
-      setParticipationToUntrack(null);
+      invalidateUserCaches();
+      showToast(`Successfully untracked "${targetTitle}"`, "success");
     } catch (error: any) {
       console.error("Failed to untrack hackathon", error);
+      setTeamParticipations(prevTeamParticipations);
+      setAllParticipations(prevAllParticipations);
       showToast(error.response?.data?.message || "Failed to untrack hackathon", "error");
-    } finally {
-      setIsUntracking(false);
     }
   };
 
@@ -910,10 +944,12 @@ export default function TeamsPage() {
             /* Team Grid view */
             <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {filteredTeams.length === 0 ? (
-                <div className="col-span-full rounded-xl border border-dashed border-zinc-300 bg-white p-16 text-center dark:border-zinc-700 dark:bg-zinc-950/40">
-                  <Users className="mx-auto h-12 w-12 text-zinc-400 dark:text-zinc-500" />
-                  <h3 className="mt-4 text-base font-bold text-zinc-900 dark:text-zinc-100">No teams match</h3>
-                  <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">Try adjusting your filters or search criteria.</p>
+                <div className="col-span-full py-16 sm:py-20 px-4 text-center max-w-sm mx-auto">
+                  <Users className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+                  <h3 className="mt-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">No teams found</h3>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    Try adjusting your search or create a new team to get started.
+                  </p>
                 </div>
               ) : (
                 filteredTeams.map((t) => {
@@ -1011,16 +1047,16 @@ export default function TeamsPage() {
 
               {/* Mobile-only sticky header panel */}
               {selectedTeam && (
-                <div className="sticky top-14 z-40 -mx-3 px-3 py-2.5 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border-b border-zinc-200/70 dark:border-zinc-800/70 lg:hidden flex flex-col gap-3">
+                <div className="sticky top-14 z-40 -mx-3 px-3 py-2.5 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border-b border-zinc-200/70 dark:border-zinc-800/70 lg:hidden flex flex-col gap-2.5">
                   <div className="flex items-center gap-3">
                     <button
                       onClick={() => setSelectedTeamId("")}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 shadow-xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
+                      className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 shadow-xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                     >
                       <ArrowRight className="h-4 w-4 rotate-180" />
                     </button>
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`h-8.5 w-8.5 shrink-0 rounded-lg bg-gradient-to-tr ${getGradientClass(selectedTeam.name)} flex items-center justify-center font-logo font-black text-white text-xs shadow-xs`}>
+                      <div className={`h-8 w-8 shrink-0 rounded-lg bg-gradient-to-tr ${getGradientClass(selectedTeam.name)} flex items-center justify-center font-logo font-black text-white text-xs shadow-xs`}>
                         {selectedTeam.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="min-w-0">
@@ -1032,6 +1068,44 @@ export default function TeamsPage() {
                     </div>
                   </div>
 
+                  {/* Mobile Workspace Tabs (Hackathons | Members | Settings) */}
+                  <div className="grid grid-cols-3 gap-1 bg-zinc-100 dark:bg-zinc-800/70 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                    {teamTabs.map((tab) => (
+                      <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-bold transition-all cursor-pointer ${activeTab === tab
+                          ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                          : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                          }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Mobile Status Filter Pills (when Hackathons tab active) */}
+                  {activeTab === "Hackathons" && teamParticipations.length > 0 && (
+                    <div className="grid grid-cols-4 gap-1">
+                      {([
+                        { id: 'all', label: `All (${hackathonFilterCounts.all})` },
+                        { id: 'active', label: `Reg (${hackathonFilterCounts.active})` },
+                        { id: 'tracking', label: `Queue (${hackathonFilterCounts.tracking})` },
+                        { id: 'qualified', label: `Qual (${hackathonFilterCounts.qualified})` },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => setHackathonFilter(opt.id)}
+                          className={`rounded-lg border px-1.5 py-1 text-[10.5px] font-semibold transition cursor-pointer truncate ${hackathonFilter === opt.id
+                            ? 'border-blue-500/60 bg-blue-50 text-blue-700 dark:border-blue-500/50 dark:bg-blue-950/40 dark:text-blue-300'
+                            : 'border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400'
+                            }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1051,11 +1125,33 @@ export default function TeamsPage() {
                           ))}
                         </div>
                       ) : teamParticipations.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-zinc-300 bg-white/50 p-10 text-center dark:border-zinc-800 dark:bg-zinc-900/10">
-                          <Flag className="mx-auto h-10 w-10 text-zinc-400" />
-                          <h3 className="mt-4 text-base font-bold text-zinc-900 dark:text-zinc-100">No active participations</h3>
-                          <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                            Go to the Hackathons list page and register this team to track progress milestones.
+                        <div className="py-16 sm:py-20 px-4 text-center max-w-sm mx-auto">
+                          <Calendar className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+                          <h3 className="mt-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">No hackathons tracked yet</h3>
+                          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            Track hackathons from the catalog with this team to manage stages and deadlines.
+                          </p>
+                        </div>
+                      ) : sortedParticipations.length === 0 ? (
+                        <div className="py-16 sm:py-20 px-4 text-center max-w-sm mx-auto">
+                          {hackathonFilter === 'active' ? (
+                            <CheckCircle2 className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+                          ) : hackathonFilter === 'tracking' ? (
+                            <Calendar className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+                          ) : (
+                            <Trophy className="mx-auto h-8 w-8 text-zinc-400/70 dark:text-zinc-500/70 stroke-[1.5]" />
+                          )}
+                          <h3 className="mt-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                            {hackathonFilter === 'active'
+                              ? 'No registered hackathons yet'
+                              : hackathonFilter === 'tracking'
+                              ? 'No hackathons in queue'
+                              : 'No qualified hackathons yet'}
+                          </h3>
+                          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            {hackathonFilter === 'qualified'
+                              ? 'Mark a hackathon as registered and qualify in a stage to see it here.'
+                              : 'Track or register a hackathon with this team to see it here.'}
                           </p>
                         </div>
                       ) : (
@@ -1242,8 +1338,20 @@ export default function TeamsPage() {
                                             return (
                                               <div
                                                 key={stage._id}
-                                                onClick={() => navigate("/tracker")}
-                                                className="flex items-center justify-between gap-2.5 rounded-lg border border-zinc-200/90 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/60 active:scale-[0.99] transition cursor-pointer"
+                                                onClick={() => {
+                                                  if (participation.status === 'tracking') return;
+                                                  setEditingStage({
+                                                    teamId: participation.teamInfo._id,
+                                                    participationId: participation._id,
+                                                    hackathonTitle: participation.hackathon.title,
+                                                    stage,
+                                                  });
+                                                }}
+                                                className={`flex items-center justify-between gap-2.5 rounded-lg border border-zinc-200/90 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/60 transition ${
+                                                  participation.status === 'tracking'
+                                                    ? 'cursor-not-allowed'
+                                                    : 'active:scale-[0.99] cursor-pointer'
+                                                }`}
                                               >
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                   <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${dotCls}`}>
@@ -1331,8 +1439,18 @@ export default function TeamsPage() {
                                               initial={{ scale: 0, opacity: 0 }}
                                               animate={{ scale: 1, opacity: 1 }}
                                               transition={{ delay: sIdx * segmentDuration, duration: 0.25, ease: "backOut" }}
-                                              className="relative flex flex-col items-center group overflow-visible cursor-pointer flex-1 min-w-0 hover:z-50 pt-3"
-                                              onClick={() => navigate("/tracker")}
+                                              className={`relative flex flex-col items-center group overflow-visible flex-1 min-w-0 hover:z-50 pt-3 ${
+                                                participation.status === 'tracking' ? 'cursor-not-allowed' : 'cursor-pointer'
+                                              }`}
+                                              onClick={() => {
+                                                if (participation.status === 'tracking') return;
+                                                setEditingStage({
+                                                  teamId: participation.teamInfo._id,
+                                                  participationId: participation._id,
+                                                  hackathonTitle: participation.hackathon.title,
+                                                  stage,
+                                                });
+                                              }}
                                             >
                                               {/* Connector line inside the node, positioned absolutely behind the dot */}
                                               {hasPrev && (
@@ -2215,6 +2333,52 @@ export default function TeamsPage() {
               </div>
             )}
           </AnimatePresence>
+
+          {/* Stage Edit Modal */}
+          <StageEditModal
+            isOpen={!!editingStage}
+            teamId={editingStage?.teamId || ""}
+            participationId={editingStage?.participationId || ""}
+            hackathonTitle={editingStage?.hackathonTitle || ""}
+            stage={editingStage?.stage || null}
+            onClose={() => setEditingStage(null)}
+            onStageUpdated={(updatedStage) => {
+              if (!editingStage) return;
+              setTeamParticipations((current) =>
+                current.map((p) =>
+                  p._id === editingStage.participationId
+                    ? { ...p, stages: p.stages.map((s) => (s._id === updatedStage._id ? updatedStage : s)) }
+                    : p
+                )
+              );
+              setAllParticipations((current) => ({
+                ...current,
+                [editingStage.teamId]: (current[editingStage.teamId] || []).map((p) =>
+                  p._id === editingStage.participationId
+                    ? { ...p, stages: p.stages.map((s) => (s._id === updatedStage._id ? updatedStage : s)) }
+                    : p
+                ),
+              }));
+            }}
+            onStageDeleted={(deletedStageId) => {
+              if (!editingStage) return;
+              setTeamParticipations((current) =>
+                current.map((p) =>
+                  p._id === editingStage.participationId
+                    ? { ...p, stages: p.stages.filter((s) => s._id !== deletedStageId) }
+                    : p
+                )
+              );
+              setAllParticipations((current) => ({
+                ...current,
+                [editingStage.teamId]: (current[editingStage.teamId] || []).map((p) =>
+                  p._id === editingStage.participationId
+                    ? { ...p, stages: p.stages.filter((s) => s._id !== deletedStageId) }
+                    : p
+                ),
+              }));
+            }}
+          />
         </>
       )}
     </div>

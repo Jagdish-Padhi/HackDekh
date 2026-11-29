@@ -108,11 +108,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         identifyUser(res.data);
         setUser(res.data);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Auth check failed:", err);
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("refreshToken");
-      setUser(null);
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
