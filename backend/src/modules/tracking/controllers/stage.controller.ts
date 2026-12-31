@@ -3,6 +3,7 @@ import type { Types } from 'mongoose';
 import { asyncHandler } from '../../../shared/utils/asyncHandler.ts';
 import { ApiResponse } from '../../../shared/responses/apiResponse.ts';
 import { ApiError } from '../../../shared/errors/apiError.ts';
+import { isRegistrationStageName } from '../../../shared/utils/stageHelpers.ts';
 import * as stageService from '../services/stage.service.ts';
 
 interface AuthRequest extends Request {
@@ -18,7 +19,6 @@ export const addStage = asyncHandler(async (req: AuthRequest, res: Response) => 
         throw new ApiError(400, 'Stage name is required');
     }
 
-    const isRegistrationStageName = (n: string) => /register|registration|apply|application|prep|regn/i.test(n);
     if (isRegistrationStageName(name)) {
         throw new ApiError(400, 'Registration is tracked automatically. Please add a competitive milestone (e.g. Ideation, Round 1).');
     }
@@ -48,7 +48,6 @@ export const updateStage = asyncHandler(async (req: AuthRequest, res: Response) 
         if (typeof name !== 'string' || !name.trim()) {
             throw new ApiError(400, 'Stage name cannot be empty');
         }
-        const isRegistrationStageName = (n: string) => /register|registration|apply|application|prep|regn/i.test(n);
         if (isRegistrationStageName(name)) {
             throw new ApiError(400, 'Registration is tracked automatically. Please use a competitive milestone name.');
         }

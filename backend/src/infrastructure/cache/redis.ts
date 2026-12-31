@@ -26,7 +26,14 @@ export const connectRedis = async () => {
 export const invalidateHackathonCache = async () => {
     if (!redisClient.isOpen) return;
     try {
-        const keys = await redisClient.keys("hackathons:list:*");
+        const keys: string[] = [];
+        for await (const keyBatch of redisClient.scanIterator({ MATCH: "hackathons:list:*", COUNT: 100 })) {
+            if (Array.isArray(keyBatch)) {
+                keys.push(...keyBatch);
+            } else {
+                keys.push(String(keyBatch));
+            }
+        }
         if (keys.length > 0) {
             await redisClient.del(keys);
             console.log(`[Redis] Invalidated ${keys.length} hackathon cache key(s)`);

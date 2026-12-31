@@ -15,7 +15,35 @@ app.set("trust proxy", 1);
 
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
-app.use(cors());
+const configuredOrigins = [
+  ...(process.env.FRONTEND_URL || "").split(","),
+  ...(process.env.CORS_ORIGINS || "").split(","),
+  "https://hackdekh.jdecodes.tech",
+]
+  .map((o) => o.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+const isAllowedOrigin = (origin: string): boolean => {
+  const normalized = origin.replace(/\/$/, "");
+  if (configuredOrigins.includes(normalized)) return true;
+  if (process.env.NODE_ENV !== "production") {
+    return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
+  }
+  return false;
+};
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || isAllowedOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
+    credentials: true,
+  })
+);
 
 app.use("/api", apiRateLimiter);
 

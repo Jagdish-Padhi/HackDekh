@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import Stage from '../models/stage.model.ts';
 import TeamHackathon from '../../team/models/teamHackathon.model.ts';
+import { isRegistrationStageName } from '../../../shared/utils/stageHelpers.ts';
 
 // ─── Helper: assert caller is a team member ──────────────────────────────────
 async function getTeamMembersForStage(stageId: string, userId: Types.ObjectId) {
@@ -29,7 +30,6 @@ async function autoUpdateTeamHackathonStatus(thId: string) {
     if (!th) return;
 
     const stages = th.stages as any[];
-    const isRegistrationStageName = (name: string) => /register|registration|apply|application|prep|regn/i.test(name);
     const competitiveStages = stages.filter(s => !isRegistrationStageName(s.name));
 
     if (competitiveStages.length === 0) {
@@ -47,7 +47,6 @@ async function autoUpdateTeamHackathonStatus(thId: string) {
             const subStage = competitiveStages[j];
             if (subStage.result !== 'pending') {
                 subStage.result = 'pending';
-                subStage.pendingReflectionFor = [];
                 await subStage.save();
             }
         }
@@ -118,44 +117,21 @@ export async function updateStage(
     userId: Types.ObjectId,
     payload: { name?: string; deadline?: string | null; result?: string; notes?: string }
 ) {
-    const { stage, members } = await getTeamMembersForStage(stageId, userId);
+    const { stage } = await getTeamMembersForStage(stageId, userId);
     if (!stage) return null;
-
-    const prevResult = stage.result;
 
     if (payload.name !== undefined) stage.name = payload.name.trim();
     if (payload.deadline !== undefined) {
-        if (payload.deadline) {
-            (stage as any).deadline = new Date(payload.deadline);
-        } else {
-            (stage as any).deadline = null;
+        const nextDeadline = payload.deadline ? new Date(payload.deadline) : null;
+        const prevTime = stage.deadline ? new Date(stage.deadline).getTime() : null;
+        const nextTime = nextDeadline ? nextDeadline.getTime() : null;
+        (stage as any).deadline = nextDeadline;
+        if (prevTime !== nextTime) {
+            (stage as any).alertSentAt = null;
         }
     }
     if (payload.result !== undefined) stage.result = payload.result as any;
     if (payload.notes !== undefined) stage.notes = payload.notes;
-
-    if (payload.result === 'pending') {
-        stage.pendingReflectionFor = [];
-    }
-
-    const resultChanged =
-        payload.result !== undefined &&
-        prevResult === 'pending' &&
-        payload.result !== 'pending';
-
-    if (resultChanged && members.length > 0) {
-        const alreadyReflected = stage.reflections.map((r: any) => String(r.user));
-        const needReflection = members
-            .map((m) => String(m))
-            .filter((id) => !alreadyReflected.includes(id));
-
-        if (needReflection.length > 0) {
-            (stage as any).pendingReflectionFor = [
-                ...((stage as any).pendingReflectionFor || []),
-                ...needReflection.map((id) => new Types.ObjectId(id)),
-            ];
-        }
-    }
 
     await stage.save();
 
