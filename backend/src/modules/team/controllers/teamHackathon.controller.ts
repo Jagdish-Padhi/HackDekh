@@ -47,6 +47,14 @@ export const getTeamHackathons = asyncHandler(async (req: AuthRequest, res: Resp
         .json(new ApiResponse(200, participations, 'Team hackathons fetched successfully'));
 });
 
+// GET /teams/participations
+export const getAllUserParticipations = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const data = await thService.getAllUserParticipations(req.user._id);
+    return res
+        .status(200)
+        .json(new ApiResponse(200, data, 'All team participations fetched successfully'));
+});
+
 // PATCH /teams/:id/hackathons/:thId/status
 export const updateParticipationStatus = asyncHandler(async (req: AuthRequest, res: Response) => {
     const { status } = req.body;
@@ -64,7 +72,7 @@ export const updateParticipationStatus = asyncHandler(async (req: AuthRequest, r
         );
 
         if (!updated) {
-            throw new ApiError(404, 'Participation not found or you are not the team owner');
+            throw new ApiError(404, 'Participation not found or you are not a team member');
         }
 
         return res

@@ -57,6 +57,16 @@ export const teamApi = {
     return unwrap(response);
   },
 
+  getAllParticipations: async (): Promise<{
+    teams: Team[];
+    participations: Array<TeamHackathon & { teamInfo: Team }>;
+  }> => {
+    const response = await axiosInstance.get<
+      ApiResponse<{ teams: Team[]; participations: Array<TeamHackathon & { teamInfo: Team }> }>
+    >('/teams/participations');
+    return unwrap(response);
+  },
+
   unlinkHackathon: async (teamId: string, hackathonId: string): Promise<void> => {
     await axiosInstance.delete<ApiResponse<null>>(`/teams/${teamId}/hackathons/${hackathonId}`);
   },
@@ -103,30 +113,6 @@ export const teamApi = {
 
   deleteStage: async (teamId: string, thId: string, stageId: string): Promise<{ stageId: string }> => {
     const response = await axiosInstance.delete<ApiResponse<{ stageId: string }>>(`/teams/${teamId}/hackathons/${thId}/stages/${stageId}`);
-    return unwrap(response);
-  },
-
-  addReflection: async (
-    teamId: string,
-    thId: string,
-    stageId: string,
-    note: string
-  ): Promise<Stage> => {
-    const response = await axiosInstance.post<ApiResponse<Stage>>(
-      `/teams/${teamId}/hackathons/${thId}/stages/${stageId}/reflections`,
-      { note }
-    );
-    return unwrap(response);
-  },
-
-  deleteReflection: async (
-    teamId: string,
-    thId: string,
-    stageId: string
-  ): Promise<Stage> => {
-    const response = await axiosInstance.delete<ApiResponse<Stage>>(
-      `/teams/${teamId}/hackathons/${thId}/stages/${stageId}/reflections`
-    );
     return unwrap(response);
   },
 

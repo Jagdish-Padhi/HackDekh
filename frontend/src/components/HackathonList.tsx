@@ -33,6 +33,7 @@ type Hackathon = {
     prize?: string
     location?: string
     teamSize?: string
+    tags?: string[]
 }
 
 function matchesTeamSizeFilter(teamSize?: string, filter?: string): boolean {

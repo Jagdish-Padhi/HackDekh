@@ -16,15 +16,11 @@ import { usePageChrome } from "../context/pageChrome";
 import { teamApi } from "../services";
 import type { Stage, Team, TeamHackathon } from "../types";
 import { useSeo } from "../utils/useSeo";
+import { isRegistrationStage } from "../utils/stageHelpers";
+
+export { isRegistrationStage };
 
 type Participation = TeamHackathon & { teamInfo: Team };
-
-export const isRegistrationStage = (name: string): boolean => {
-  return (
-    /register|registration|apply|application|prep|regn/i.test(name) ||
-    /^hackathon\s*(start|starts|end|ends)(\s*\/\s*submission|\s*\(finale\))?$/i.test(name.trim())
-  );
-};
 
 const formatDate = (value?: string | null) => {
   if (!value) return "TBD";
@@ -65,27 +61,13 @@ export default function DashboardPage() {
       setLoadingData(true);
     }
     try {
-      const teamsRes = await teamApi.getUserTeams();
-      setUserTeams(teamsRes);
-
-      const teamParticipations = await Promise.all(
-        teamsRes.map(async (team) => {
-          try {
-            const teamItems = await teamApi.getTeamHackathons(team._id);
-            return teamItems.map((participation) => ({ ...participation, teamInfo: team }));
-          } catch (error) {
-            console.error(`Failed to fetch hackathons for team ${team._id}`, error);
-            return [] as Participation[];
-          }
-        })
-      );
-
-      const fetchedParticipations = teamParticipations.flat();
-
-      setParticipations(fetchedParticipations);
+      const { teams: teamsRes, participations: fetchedParticipations } = await teamApi.getAllParticipations();
+      setUserTeams(Array.isArray(teamsRes) ? teamsRes : []);
+      const safeParticipations = Array.isArray(fetchedParticipations) ? fetchedParticipations : [];
+      setParticipations(safeParticipations);
 
       setDashboardData({
-        participations: fetchedParticipations,
+        participations: safeParticipations,
       });
     } catch (error) {
       console.error("Failed to load dashboard data", error);

@@ -119,7 +119,11 @@ userSchema.methods.isPasswordCorrect = async function (password: string): Promis
 };
 
 userSchema.methods.generateAccessToken = function (): string {
-    const secret = process.env.ACCESS_TOKEN_SECRET || "fallback_access_secret_32_chars_minimum";
+    const secret =
+        process.env.ACCESS_TOKEN_SECRET ||
+        (process.env.NODE_ENV === "production"
+            ? (() => { throw new Error("ACCESS_TOKEN_SECRET must be set in production"); })()
+            : "fallback_access_secret_32_chars_minimum");
     const expiresIn = process.env.ACCESS_TOKEN_EXPIRY || "1d";
     return jwt.sign(
         {
@@ -137,7 +141,11 @@ userSchema.methods.generateAccessToken = function (): string {
 };
 
 userSchema.methods.generateRefreshToken = function (): string {
-    const secret = process.env.REFRESH_TOKEN_SECRET || "fallback_refresh_secret_32_chars_minimum";
+    const secret =
+        process.env.REFRESH_TOKEN_SECRET ||
+        (process.env.NODE_ENV === "production"
+            ? (() => { throw new Error("REFRESH_TOKEN_SECRET must be set in production"); })()
+            : "fallback_refresh_secret_32_chars_minimum");
     const secretExpiresIn = process.env.REFRESH_TOKEN_EXPIRY || "10d";
     return jwt.sign(
         {

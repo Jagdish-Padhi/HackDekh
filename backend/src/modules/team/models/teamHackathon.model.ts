@@ -35,7 +35,7 @@ const teamHackathonSchema = new mongoose.Schema({
 
     alertEnabled: {
         type: Boolean,
-        default: false,
+        default: true,
         index: true,
     },
 

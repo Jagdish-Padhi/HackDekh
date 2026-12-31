@@ -1127,7 +1127,7 @@ const SettingsPage = () => {
               </div>
 
               <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
-                This will permanently delete your account including all teams you own, participation history, and stage reflections. Other members of your teams will lose access.
+                This will permanently delete your account including all teams you own and your participation history. Other members of your teams will lose access.
               </p>
 
               <div className="space-y-1.5 mb-5">

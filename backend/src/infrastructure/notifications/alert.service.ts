@@ -109,13 +109,18 @@ export interface DeadlineAlertHackathon {
 export async function dispatchDeadlineAlert(
   members: DeadlineAlertTarget[],
   hackathon: DeadlineAlertHackathon,
-  teamName: string
+  teamName: string,
+  stageName?: string
 ): Promise<boolean> {
   let deliveredAny = false;
   const deadlineStr = new Date(hackathon.deadline).toUTCString();
   const detailUrl = `${SITE_URL}/tracker`;
   const sentWebhooks = new Set<string>();
   const sentTelegramIds = new Set<string>();
+  const label = stageName ? `${stageName} — ${hackathon.title}` : hackathon.title;
+  const contextText = stageName
+    ? `Stage "${stageName}" for ${hackathon.title} (${teamName}) closes within 24 hours.`
+    : `Your tracked hackathon for ${teamName} closes within 24 hours.`;
 
   for (const member of members) {
     const prefs = member.preferences || {};
@@ -125,15 +130,15 @@ export async function dispatchDeadlineAlert(
       try {
         await sendAlertEmail({
           to: member.email,
-          subject: `[24h Reminder] ${hackathon.title} deadline is approaching`,
+          subject: `[24h Reminder] ${label} deadline is approaching`,
           html: `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #18181b; max-width: 520px;">
               <p style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #2563eb; margin: 0 0 8px;">
                 HackDekh 24h Deadline Alert
               </p>
-              <h2 style="margin: 0 0 8px; font-size: 20px;">${hackathon.title}</h2>
+              <h2 style="margin: 0 0 8px; font-size: 20px;">${label}</h2>
               <p style="margin: 0 0 16px; font-size: 14px; color: #52525b;">
-                Your tracked hackathon for <strong>${teamName}</strong> closes within 24 hours.
+                ${contextText}
               </p>
               <div style="background: #f4f4f5; border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 16px;">
                 <div><strong>Platform:</strong> ${hackathon.platform}</div>
@@ -149,7 +154,7 @@ export async function dispatchDeadlineAlert(
             }
             </div>
           `,
-          text: `HackDekh 24h Deadline Alert\n\n${hackathon.title} (${hackathon.platform}) for ${teamName} closes within 24 hours.\nDeadline: ${deadlineStr}\nView: ${detailUrl}`,
+          text: `HackDekh 24h Deadline Alert\n\n${label} (${hackathon.platform})\n${contextText}\nDeadline: ${deadlineStr}\nView: ${detailUrl}`,
         });
         deliveredAny = true;
       } catch (err: any) {
@@ -165,7 +170,7 @@ export async function dispatchDeadlineAlert(
         await axios.post(
           webhook,
           {
-            content: `**24h Deadline Alert: ${hackathon.title}**\nTeam: **${teamName}** • Platform: ${hackathon.platform}\nDeadline: ${deadlineStr}\n${detailUrl}`,
+            content: `**24h Deadline Alert: ${label}**\nTeam: **${teamName}** • Platform: ${hackathon.platform}\nDeadline: ${deadlineStr}\n${detailUrl}`,
           },
           { timeout: 10000 }
         );
@@ -185,7 +190,7 @@ export async function dispatchDeadlineAlert(
           `https://api.telegram.org/bot${botToken}/sendMessage`,
           {
             chat_id: chatId,
-            text: `24h Deadline Alert: ${hackathon.title}\nTeam: ${teamName} (${hackathon.platform})\nDeadline: ${deadlineStr}\n${detailUrl}`,
+            text: `24h Deadline Alert: ${label}\nTeam: ${teamName} (${hackathon.platform})\nDeadline: ${deadlineStr}\n${detailUrl}`,
           },
           { timeout: 10000 }
         );

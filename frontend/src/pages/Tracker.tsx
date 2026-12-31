@@ -9,6 +9,8 @@ import {
   Check,
   CheckCircle2,
   Trophy,
+  Bell,
+  BellOff,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth, useToast, useCache } from "../context";
@@ -20,13 +22,9 @@ import StageEditModal from "../components/StageEditModal";
 import type { Stage, Team, TeamHackathon } from "../types";
 import posthog, { isPostHogEnabled } from "../posthog";
 import { useSeo } from "../utils/useSeo";
+import { isRegistrationStage } from "../utils/stageHelpers";
 
-export const isRegistrationStage = (name: string): boolean => {
-  return (
-    /register|registration|apply|application|prep|regn/i.test(name) ||
-    /^hackathon\s*(start|starts|end|ends)(\s*\/\s*submission|\s*\(finale\))?$/i.test(name.trim())
-  );
-};
+export { isRegistrationStage };
 
 export default function TrackerPage() {
   useSeo({
@@ -76,35 +74,15 @@ export default function TrackerPage() {
   const loadTrackerData = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     try {
-      const userTeams = await teamApi.getUserTeams();
+      const { teams: userTeams, participations: fetchedParts } = await teamApi.getAllParticipations();
       const teams = Array.isArray(userTeams) ? userTeams : [];
-      if (isMountedRef.current) {
-        setUserTeamsList(teams);
-      }
-
-      const allParts: (TeamHackathon & { teamInfo: Team })[] = [];
-      await Promise.all(
-        teams.map(async (team) => {
-          try {
-            const ths = await teamApi.getTeamHackathons(team._id);
-            if (Array.isArray(ths)) {
-              ths.forEach((th) => {
-                allParts.push({
-                  ...th,
-                  teamInfo: team,
-                });
-              });
-            }
-          } catch (err) {
-            console.error(`Failed to load hackathons for team ${team._id}`, err);
-          }
-        })
-      );
+      const allParts = Array.isArray(fetchedParts) ? [...fetchedParts] : [];
 
       // Sort by creation date descending
       allParts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      
+
       if (!isMountedRef.current) return;
+      setUserTeamsList(teams);
       setParticipations(allParts);
       setTrackerData(allParts);
     } catch (error) {
@@ -243,6 +221,25 @@ export default function TrackerPage() {
       showToast(error.response?.data?.message || "Failed to update status", "error");
     } finally {
       setUpdatingStatusId(null);
+    }
+  };
+
+  // Toggle 24h Deadline Alert (optimistic)
+  const handleToggleAlert = async (participationId: string, teamId: string, nextEnabled: boolean) => {
+    const prevParticipations = participations;
+    const optimistic = participations.map((p) =>
+      p._id === participationId ? { ...p, alertEnabled: nextEnabled } : p
+    );
+    setParticipations(optimistic);
+    setTrackerData(optimistic);
+    try {
+      await teamApi.toggleAlert(teamId, participationId, nextEnabled);
+      invalidateUserCaches();
+      showToast(nextEnabled ? "24h deadline alerts enabled." : "24h deadline alerts muted.", "success");
+    } catch (error: any) {
+      setParticipations(prevParticipations);
+      setTrackerData(prevParticipations);
+      showToast(error.response?.data?.message || "Failed to update alert preference", "error");
     }
   };
 
@@ -471,6 +468,21 @@ export default function TrackerPage() {
                         <Users className="h-3 w-3 text-zinc-400 shrink-0" />
                         <span className="truncate">{part.teamInfo.name}</span>
                       </Link>
+                      {!isFinished && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAlert(part._id, part.teamInfo._id, !part.alertEnabled)}
+                          title={part.alertEnabled ? "Mute 24h deadline alerts" : "Enable 24h deadline alerts"}
+                          aria-label={part.alertEnabled ? "Mute 24h deadline alerts" : "Enable 24h deadline alerts"}
+                          className={`inline-flex items-center justify-center h-7 w-7 rounded-md border transition duration-150 cursor-pointer shrink-0 ${
+                            part.alertEnabled
+                              ? "border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100/70 dark:hover:bg-blue-950/50"
+                              : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-400 dark:text-zinc-500 hover:border-zinc-300 hover:text-zinc-600 dark:hover:border-zinc-700 dark:hover:text-zinc-300"
+                          }`}
+                        >
+                          {part.alertEnabled ? <Bell className="h-3 w-3" /> : <BellOff className="h-3 w-3" />}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleInitiateUntrack(part._id, part.teamInfo._id, part.hackathon._id, part.hackathon.title)}
                         className="inline-flex items-center justify-center gap-1 h-7 px-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 hover:border-rose-300 dark:hover:border-rose-900/50 hover:bg-rose-500/5 text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 text-[11px] font-semibold transition duration-150 cursor-pointer leading-none shrink-0 whitespace-nowrap ml-auto sm:ml-0"

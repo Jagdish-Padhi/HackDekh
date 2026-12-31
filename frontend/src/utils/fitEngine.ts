@@ -10,6 +10,8 @@ export type FitHackathonInput = {
   prize?: string;
   location?: string;
   applyLink?: string;
+  tags?: string[];
+  teamSize?: string;
 };
 
 export type FitReason = {
@@ -87,6 +89,8 @@ function parsePrizeINR(prize?: string): number | null {
   if (unit === "k") amount *= 1000;
   else if (unit === "lakh" || unit === "lac") amount *= 100000;
   else if (unit === "cr" || unit === "crore") amount *= 10000000;
+  const isUSD = /\$/i.test(cleaned) || /\b(?:usd|dollars?)\b/i.test(cleaned);
+  if (isUSD) amount *= 84;
   return amount;
 }
 
@@ -301,9 +305,9 @@ export function evaluateHackathonFit(
     }
   }
 
-  // 6. Skills & Theme Alignment
+  // 6. Skills & Theme Alignment (title, platform, and catalog tags)
   if (prefs.skills.length > 0) {
-    const haystack = `${hackathon.title} ${hackathon.platform}`.toLowerCase();
+    const haystack = `${hackathon.title} ${hackathon.platform} ${(hackathon.tags || []).join(" ")}`.toLowerCase();
     const matched = prefs.skills.filter((skill) => {
       const normalized = skill.trim().toLowerCase();
       return normalized.length >= 2 && haystack.includes(normalized);
@@ -313,14 +317,49 @@ export function evaluateHackathonFit(
       reasons.push({
         label: "Skills & Theme",
         status: "good",
-        detail: `Title/track matches your stack (${matched.join(", ")}).`,
+        detail: `Matches your stack (${matched.join(", ")}).`,
       });
     } else {
       reasons.push({
         label: "Skills & Theme",
         status: "warn",
-        detail: `No explicit keyword match for ${prefs.skills.slice(0, 3).join(", ")} in the title — check problem statements on the host page.`,
+        detail: `No explicit keyword match for ${prefs.skills.slice(0, 3).join(", ")} in the title or tags — check problem statements on the host page.`,
       });
+    }
+  }
+
+  // 7. Team Size Compatibility
+  if (hackathon.teamSize?.trim() && prefs.preferredTeamSize) {
+    const rawSize = hackathon.teamSize.trim().toLowerCase();
+    let minSize = 0;
+    let maxSize = 0;
+    if (/solo|individual/i.test(rawSize)) {
+      minSize = 1;
+      maxSize = 1;
+    } else {
+      const nums = rawSize.match(/\d+/g)?.map(Number).filter((n) => !Number.isNaN(n)) || [];
+      if (nums.length > 0) {
+        minSize = Math.min(...nums);
+        maxSize = /[+]/.test(rawSize) ? 99 : Math.max(...nums);
+      }
+    }
+    if (minSize > 0 && maxSize > 0) {
+      const target = prefs.preferredTeamSize;
+      if (target >= minSize && target <= maxSize) {
+        score += 5;
+        reasons.push({
+          label: "Team Size",
+          status: "good",
+          detail: `Allows your preferred team size of ${target} (${hackathon.teamSize}).`,
+        });
+      } else {
+        score -= 10;
+        reasons.push({
+          label: "Team Size",
+          status: "warn",
+          detail: `Requires ${hackathon.teamSize} members, outside your preferred size (${target}).`,
+        });
+      }
     }
   }
 

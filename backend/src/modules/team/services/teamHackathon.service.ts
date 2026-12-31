@@ -3,6 +3,7 @@ import Team from '../models/team.model.ts';
 import TeamHackathon from '../models/teamHackathon.model.ts';
 import Stage from '../../tracking/models/stage.model.ts';
 import Hackathon from '../../catalog/models/hackathon.model.ts';
+import { isRegistrationStageName } from '../../../shared/utils/stageHelpers.ts';
 
 // ─── Link Team to Hackathon ────────────────────────────────────────────────
 export async function linkTeamToHackathon(
@@ -35,20 +36,17 @@ export async function linkTeamToHackathon(
         team: teamId,
         hackathon: hackathonId,
         status: 'tracking',
+        alertEnabled: true,
         stages: [],
     });
     await participation.save();
 
     const createdStageIds: Types.ObjectId[] = [];
 
-    const isIgnoredStageName = (name: string) =>
-        /register|registration|apply|application|prep|regn/i.test(name) ||
-        /^hackathon\s*(start|starts|end|ends)(\s*\/\s*submission|\s*\(finale\))?$/i.test(name.trim());
-
     // If hackathon has template stages, populate them all!
     if (hack.stages && hack.stages.length > 0) {
         for (const tStage of hack.stages) {
-            if (isIgnoredStageName(tStage.name)) continue;
+            if (isRegistrationStageName(tStage.name)) continue;
             const stage = new Stage({
                 name: tStage.name,
                 deadline: tStage.deadline || undefined,
@@ -99,15 +97,11 @@ export async function getTeamHackathons(teamId: string, userId: Types.ObjectId) 
     if (!isMember) return null;
 
     return TeamHackathon.find({ team: teamId })
-        .populate('hackathon', 'title slug platform coverImage deadline prize mode location applyLink')
+        .populate('hackathon', 'title slug platform coverImage startDate deadline prize mode location teamSize tags applyLink')
         .populate({
             path: 'stages',
             model: 'Stage',
             options: { sort: { createdAt: 1 } },
-            populate: {
-                path: 'reflections.user',
-                select: 'username fullName',
-            },
         })
         .sort({ createdAt: -1 });
 }
@@ -124,8 +118,10 @@ export async function updateParticipationStatus(
     if (!participation) return null;
 
     const team = participation.team as any;
-    const isOwner = String(team.owner) === String(userId);
-    if (!isOwner) return null;
+    const isMember =
+        String(team.owner) === String(userId) ||
+        (Array.isArray(team.members) && team.members.some((m: any) => String(m) === String(userId)));
+    if (!isMember) return null;
 
     // Lock reversion to 'tracking' once the hackathon has been marked as registered/active/etc.
     if (participation.status !== 'tracking' && status === 'tracking') {
@@ -247,10 +243,43 @@ export async function unlinkTeamFromHackathon(
     return { success: true };
 }
 
+// ─── Get All Participations Across All User Teams (Eliminates N+1) ──────────
+export async function getAllUserParticipations(userId: Types.ObjectId) {
+    const teams = await Team.find({ members: userId })
+        .populate('owner', 'username fullName email')
+        .populate('members', 'username fullName email')
+        .sort({ createdAt: -1 })
+        .lean();
+
+    if (teams.length === 0) {
+        return { teams: [], participations: [] };
+    }
+
+    const teamIds = teams.map((t) => t._id);
+    const teamMap = new Map(teams.map((t) => [String(t._id), t]));
+
+    const rawParticipations = await TeamHackathon.find({ team: { $in: teamIds } })
+        .populate('hackathon', 'title slug platform coverImage startDate deadline prize mode location teamSize tags applyLink')
+        .populate({
+            path: 'stages',
+            model: 'Stage',
+            options: { sort: { createdAt: 1 } },
+        })
+        .sort({ createdAt: -1 })
+        .lean();
+
+    const participations = rawParticipations.map((p: any) => ({
+        ...p,
+        teamInfo: teamMap.get(String(p.team)) || null,
+    }));
+
+    return { teams, participations };
+}
+
 // ─── Helper: Get Fully Populated Participation ──────────────────────────────
 async function getPopulatedParticipation(thId: string) {
     return TeamHackathon.findById(thId)
-        .populate('hackathon', 'title slug platform coverImage deadline prize mode location applyLink')
+        .populate('hackathon', 'title slug platform coverImage startDate deadline prize mode location teamSize tags applyLink')
         .populate({
             path: 'stages',
             model: 'Stage',
