@@ -4,7 +4,7 @@ import { scrapeUnstop } from "../adapters/unstop.adapter.ts";
 import { scrapeDevpost } from "../adapters/devpost.adapter.ts";
 import { scrapeMLH } from "../adapters/mlh.adapter.ts";
 import { scrapeHack2Skill } from "../adapters/hack2skill.adapter.ts";
-import { refreshHackathons, requireCronSecret, triggerScraperCron } from "../controllers/ingestion.controller.ts";
+import { refreshHackathons, requireCronSecret, triggerAlertsCron, triggerScraperCron } from "../controllers/ingestion.controller.ts";
 import { scraperRateLimiter } from "../../../shared/middlewares/rateLimiter.ts";
 
 const router = Router();
@@ -17,5 +17,6 @@ router.route("/hack2skill_scrape").get(requireCronSecret, scraperRateLimiter, sc
 
 router.route("/refresh").post(scraperRateLimiter, refreshHackathons);
 router.route("/cron/trigger").post(scraperRateLimiter, triggerScraperCron);
+router.route("/alerts/trigger").post(scraperRateLimiter, triggerAlertsCron);
 
 export default router;

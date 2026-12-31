@@ -14,6 +14,7 @@ import {
 import {
     linkTeamToHackathon,
     getTeamHackathons,
+    getAllUserParticipations,
     updateParticipationStatus,
     toggleParticipationAlert,
     moveParticipationToTeam,
@@ -37,6 +38,9 @@ router.use(verifyJWT);
 
 // Team Join By Code
 router.route("/join").post(joinCodeRateLimiter, joinTeamByCode);
+
+// Aggregated participations across all user teams (avoids N+1 requests)
+router.route("/participations").get(getAllUserParticipations);
 
 // Team CRUD
 router.route("/").post(createTeam).get(getUserTeams);
