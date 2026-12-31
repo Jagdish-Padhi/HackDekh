@@ -38,6 +38,7 @@ type HackathonDetailData = {
   description?: string;
   organization?: string;
   themes?: string[];
+  tags?: string[];
   stages?: Array<{ name: string; deadline?: string | null }>;
 };
 

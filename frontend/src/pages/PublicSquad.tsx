@@ -5,6 +5,7 @@ import { teamApi } from "../services";
 import { useAuth, useToast } from "../context";
 import type { HackathonLite } from "../types";
 import { useSeo } from "../utils/useSeo";
+import { isRegistrationStage } from "../utils/stageHelpers";
 
 type PublicSquadData = {
   team: {
@@ -186,7 +187,7 @@ export default function PublicSquadPage() {
             </button>
             {!isAuthenticated && (
               <Link
-                to="/signup?returnTo=/teams"
+                to={`/signup?returnTo=${encodeURIComponent(`/teams?join=${team.code}`)}`}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-500"
               >
                 Join on HackDekh
@@ -218,12 +219,7 @@ export default function PublicSquadPage() {
                 : status.charAt(0).toUpperCase() + status.slice(1);
 
             const orderedStages = [...stages]
-              .filter(
-                (s) =>
-                  !/^hackathon\s*(start|starts|end|ends)(\s*\/\s*submission|\s*\(finale\))?$/i.test(
-                    (s.name || "").trim()
-                  )
-              )
+              .filter((s) => !isRegistrationStage(s.name))
               .sort((a, b) => {
                 const ta = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_SAFE_INTEGER;
                 const tb = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_SAFE_INTEGER;

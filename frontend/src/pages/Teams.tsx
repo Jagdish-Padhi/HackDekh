@@ -28,12 +28,11 @@ import { teamApi } from "../services";
 import StageEditModal from "../components/StageEditModal";
 import type { Stage, Team, TeamHackathon } from "../types";
 import { motion, AnimatePresence } from "framer-motion";
+import { isRegistrationStage } from "../utils/stageHelpers";
+
+export { isRegistrationStage };
 
 const teamTabs = ["Hackathons", "Members", "Settings"] as const;
-
-export const isRegistrationStage = (name: string): boolean => {
-  return /register|registration|apply|application|prep|regn/i.test(name);
-};
 
 export const getCanonicalStageName = (name: string): string => {
   const val = name.trim().toLowerCase();
@@ -369,12 +368,17 @@ export default function TeamsPage() {
   useEffect(() => {
     const teamIdParam = searchParams.get("teamId");
     const tabParam = searchParams.get("tab");
+    const joinParam = searchParams.get("join");
 
     if (teamIdParam) {
       setSelectedTeamId(teamIdParam);
     }
     if (tabParam && teamTabs.includes(tabParam as any)) {
       setActiveTab(tabParam as WorkspaceTab);
+    }
+    if (joinParam) {
+      setJoinTokenInput(joinParam.trim().toUpperCase());
+      setShowJoinModal(true);
     }
   }, [searchParams]);
 
