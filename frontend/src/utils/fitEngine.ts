@@ -390,6 +390,41 @@ export function evaluateHackathonFit(
     }
   }
 
+  // 7. Team Size Compatibility
+  if (hackathon.teamSize?.trim() && prefs.preferredTeamSize) {
+    const rawSize = hackathon.teamSize.trim().toLowerCase();
+    let minSize = 0;
+    let maxSize = 0;
+    if (/solo|individual/i.test(rawSize)) {
+      minSize = 1;
+      maxSize = 1;
+    } else {
+      const nums = rawSize.match(/\d+/g)?.map(Number).filter((n) => !Number.isNaN(n)) || [];
+      if (nums.length > 0) {
+        minSize = Math.min(...nums);
+        maxSize = /[+]/.test(rawSize) ? 99 : Math.max(...nums);
+      }
+    }
+    if (minSize > 0 && maxSize > 0) {
+      const target = prefs.preferredTeamSize;
+      if (target >= minSize && target <= maxSize) {
+        score += 5;
+        reasons.push({
+          label: "Team Size",
+          status: "good",
+          detail: `Allows your preferred team size of ${target} (${hackathon.teamSize}).`,
+        });
+      } else {
+        score -= 10;
+        reasons.push({
+          label: "Team Size",
+          status: "warn",
+          detail: `Requires ${hackathon.teamSize} members, outside your preferred size (${target}).`,
+        });
+      }
+    }
+  }
+
   const clampedScore = Math.max(0, Math.min(100, score));
   let verdict: FitVerdict = "consider";
   let label: FitAnalysisResult["label"] = "Consider";
