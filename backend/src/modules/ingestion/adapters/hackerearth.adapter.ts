@@ -4,6 +4,7 @@ import { asyncHandler } from "../../../shared/utils/asyncHandler.ts";
 import { ApiResponse } from "../../../shared/responses/apiResponse.ts";
 import { ApiError } from "../../../shared/errors/apiError.ts";
 import { axiosGetWithRetry } from "../utils/scraperUtils.ts";
+import { upsertNormalizedHackathon } from "../utils/dedupUtils.ts";
 
 const HACKEREARTH_EVENTS_API = "https://www.hackerearth.com/chrome-extension/events/";
 
@@ -56,11 +57,7 @@ export async function scrapeHackerEarthData() {
     let saveCount = 0;
     for (const hack of normalizedList as any[]) {
       try {
-        await hackathon.findOneAndUpdate(
-          { slug: hack.slug, platform: hack.platform },
-          { $set: hack },
-          { upsert: true, returnDocument: "after" }
-        );
+        await upsertNormalizedHackathon(hack);
         saveCount++;
       } catch (err: any) {
         console.error(`[HackerEarth DB Error] Failed to save slug ${hack.slug}:`, err.message);

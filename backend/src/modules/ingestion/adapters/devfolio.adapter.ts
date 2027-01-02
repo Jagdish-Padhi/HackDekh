@@ -5,6 +5,7 @@ import { universalFormatter } from "../normalizers/universal.normalizer.ts";
 import { asyncHandler } from "../../../shared/utils/asyncHandler.ts";
 import { ApiResponse } from "../../../shared/responses/apiResponse.ts";
 import { ApiError } from "../../../shared/errors/apiError.ts";
+import { upsertNormalizedHackathon } from "../utils/dedupUtils.ts";
 
 const DEVFOLIO_LIST_URL = "https://devfolio.co/hackathons";
 const DEVFOLIO_DETAIL_CONCURRENCY = 15;
@@ -336,11 +337,7 @@ export async function scrapeDevfolioData() {
     console.log(`[Devfolio Scraper] Upserting ${normalizedList.length} items to database...`);
     let upsertCount = 0;
     for (const hack of normalizedList as any[]) {
-      await hackathon.findOneAndUpdate(
-        { slug: hack.slug, platform: hack.platform },
-        { $set: hack },
-        { upsert: true, returnDocument: 'after' }
-      );
+      await upsertNormalizedHackathon(hack);
       upsertCount++;
     }
     console.log(`[Devfolio Scraper] Successfully upserted ${upsertCount} Devfolio hackathons.`);

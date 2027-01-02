@@ -32,6 +32,7 @@ export const getHackathonsSitemap = asyncHandler(async (_req: any, res: any) => 
   const now = new Date();
   const rows = await Hackathon.find({
     slug: { $exists: true, $ne: "" },
+    isDuplicate: { $ne: true },
     $or: [{ deadline: { $gte: now } }, { deadline: null }, { deadline: { $exists: false } }],
   })
     .select("slug updatedAt")

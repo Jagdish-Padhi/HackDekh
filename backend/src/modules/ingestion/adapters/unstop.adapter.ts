@@ -3,6 +3,7 @@ import hackathon from "../../catalog/models/hackathon.model.ts";
 import { universalFormatter } from "../normalizers/universal.normalizer.ts";
 import { asyncHandler } from "../../../shared/utils/asyncHandler.ts";
 import { ApiResponse } from "../../../shared/responses/apiResponse.ts";
+import { upsertNormalizedHackathon } from "../utils/dedupUtils.ts";
 
 const HEADERS = {
   "User-Agent":
@@ -116,28 +117,21 @@ export async function scrapeUnstopData() {
   //Normalize the raw data
   const normalizedList = universalFormatter(enrichedHackathons, "unstop");
 
-  // IMPORTANT CHALLENGE (Handling Duplicates): Remove duplicates from array
-  const uniqueHackathons = normalizedList.filter(
-    (hack: any, idx: any, self: any) =>
-      idx ===
-      self.findIndex(
-        (t: any) => t.slug === hack.slug && t.platform === hack.platform
-      )
-  );
+  // O(N) in-batch deduplication by platform::slug
+  const seenKeys = new Set<string>();
+  const uniqueHackathons = normalizedList.filter((hack: any) => {
+    const key = `${hack.platform}::${hack.slug}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
 
   //save in the DB
   console.log(`[Unstop Scraper] Saving ${uniqueHackathons.length} unique hackathons to DB...`);
   let saveCount = 0;
   for (const hack of uniqueHackathons as any[]) {
     try {
-      await hackathon.findOneAndUpdate(
-        {
-          slug: hack.slug,
-          platform: hack.platform,
-        },
-        { $set: hack },
-        { upsert: true, returnDocument: 'after' }
-      );
+      await upsertNormalizedHackathon(hack);
       saveCount++;
     } catch (err: any) {
       if (err.code === 11000) {
