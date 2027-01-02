@@ -12,6 +12,7 @@ export type FitHackathonInput = {
   applyLink?: string;
   tags?: string[];
   teamSize?: string;
+  description?: string;
 };
 
 export type FitReason = {
@@ -360,6 +361,32 @@ export function evaluateHackathonFit(
           detail: `Requires ${hackathon.teamSize} members, outside your preferred size (${target}).`,
         });
       }
+    }
+  }
+
+  // 8. Explicit Fee / Travel Reimbursement / Eligibility Signals (only when stated, never guessed)
+  const signalText = `${(hackathon.tags || []).join(" ")} ${hackathon.description || ""}`.toLowerCase();
+  if (signalText.trim()) {
+    if (/\b(travel\s+reimburs\w*|reimburs\w*\s+travel|free\s+accommodation|travel\s+grant|travel\s+support)\b/i.test(signalText)) {
+      reasons.push({
+        label: "Travel Support",
+        status: "good",
+        detail: "Listing mentions travel/accommodation support or reimbursement — verify caps on the official page.",
+      });
+    }
+    if (/\b(registration\s+fee|entry\s+fee|paid\s+event|ticket\s+price)\b/i.test(signalText) && !/\b(no\s+registration\s+fee|no\s+entry\s+fee|free\s+to\s+participate|free\s+entry)\b/i.test(signalText)) {
+      reasons.push({
+        label: "Fee Notice",
+        status: "warn",
+        detail: "Listing mentions a registration/entry fee — confirm refund policy before committing.",
+      });
+    }
+    if (/\b(college\s+spoc|internal\s+hackathon|students?\s+only|currently\s+enrolled)\b/i.test(signalText)) {
+      reasons.push({
+        label: "Eligibility",
+        status: "warn",
+        detail: "May require student status or college SPOC nomination — double-check eligibility rules.",
+      });
     }
   }
 
