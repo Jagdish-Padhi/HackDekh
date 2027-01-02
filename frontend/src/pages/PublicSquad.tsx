@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Calendar, Copy, ExternalLink, MapPin, Trophy, Users, ArrowRight } from "lucide-react";
+import { Calendar, CalendarPlus, Copy, ExternalLink, MapPin, Share2, Trophy, Users, ArrowRight } from "lucide-react";
 import { teamApi } from "../services";
 import { useAuth, useToast } from "../context";
 import type { HackathonLite } from "../types";
 import { useSeo } from "../utils/useSeo";
 import { isRegistrationStage } from "../utils/stageHelpers";
+import { buildIcsFromHackathons, downloadIcsFile } from "../utils/calendarExport";
+import { formatSquadSummary } from "../utils/squadSummary";
 
 type PublicSquadData = {
   team: {
@@ -99,6 +101,51 @@ export default function PublicSquadPage() {
     }
   };
 
+  const handleCopySummary = async () => {
+    if (!data) return;
+    const summary = formatSquadSummary({
+      teamName: data.team.name,
+      teamCode: data.team.code,
+      shareUrl: window.location.href,
+      hackathons: data.hackathons.map((h) => ({
+        title: h.hackathon.title,
+        platform: h.hackathon.platform,
+        status: h.status,
+        deadline: h.hackathon.deadline,
+        prize: h.hackathon.prize,
+        applyLink: h.hackathon.applyLink,
+        stages: h.stages.filter((s) => !isRegistrationStage(s.name)),
+      })),
+    });
+    try {
+      await navigator.clipboard.writeText(summary);
+      showToast("Squad summary copied for WhatsApp / Discord.", "success");
+    } catch {
+      showToast("Could not copy summary.", "error");
+    }
+  };
+
+  const handleExportIcs = () => {
+    if (!data || data.hackathons.length === 0) return;
+    const ics = buildIcsFromHackathons(
+      data.hackathons.map((h) => ({
+        title: h.hackathon.title,
+        platform: h.hackathon.platform,
+        slug: h.hackathon.slug,
+        deadline: h.hackathon.deadline,
+        applyLink: h.hackathon.applyLink,
+        mode: h.hackathon.mode,
+        location: h.hackathon.location,
+        prize: h.hackathon.prize,
+        teamName: data.team.name,
+        stages: h.stages.filter((s) => !isRegistrationStage(s.name)),
+      })),
+      `${data.team.name} HackDekh Schedule`
+    );
+    downloadIcsFile(ics, `${data.team.code.toLowerCase()}-squad-deadlines.ics`);
+    showToast("Squad calendar (.ics) downloaded.", "success");
+  };
+
   if (loading) {
     return (
       <div className="mx-auto w-full max-w-4xl py-10 space-y-4 animate-pulse">
@@ -177,6 +224,26 @@ export default function PublicSquadPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {hackathons.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportIcs}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-bold text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 cursor-pointer"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  .ics
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-bold text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Copy Summary
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={handleCopyShareLink}

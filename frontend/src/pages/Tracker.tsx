@@ -11,6 +11,7 @@ import {
   Trophy,
   Bell,
   BellOff,
+  CalendarPlus,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth, useToast, useCache } from "../context";
@@ -23,6 +24,7 @@ import type { Stage, Team, TeamHackathon } from "../types";
 import posthog, { isPostHogEnabled } from "../posthog";
 import { useSeo } from "../utils/useSeo";
 import { isRegistrationStage } from "../utils/stageHelpers";
+import { buildIcsFromHackathons, downloadIcsFile } from "../utils/calendarExport";
 
 export { isRegistrationStage };
 
@@ -156,6 +158,31 @@ export default function TrackerPage() {
     [uniqueTeams]
   );
 
+  const handleExportTrackerIcs = useCallback(() => {
+    const activeItems = participations.filter((p) => p.status === "tracking" || p.status === "active");
+    if (activeItems.length === 0) {
+      showToast("Track a hackathon first to export deadlines.", "info");
+      return;
+    }
+    const ics = buildIcsFromHackathons(
+      activeItems.map((p) => ({
+        title: p.hackathon.title,
+        platform: p.hackathon.platform,
+        slug: p.hackathon.slug,
+        deadline: p.status === "tracking" ? p.hackathon.deadline : null,
+        applyLink: p.hackathon.applyLink,
+        mode: p.hackathon.mode,
+        location: p.hackathon.location,
+        prize: p.hackathon.prize,
+        teamName: p.teamInfo?.name,
+        stages: (p.stages || []).filter((s) => !isRegistrationStage(s.name)),
+      })),
+      "HackDekh Tracker Deadlines"
+    );
+    downloadIcsFile(ics, "hackdekh-tracker-deadlines.ics");
+    showToast("Tracker calendar (.ics) downloaded.", "success");
+  }, [participations, showToast]);
+
   // Header tab buttons + Team filter (desktop)
   const pageActions = useMemo(() => {
     return (
@@ -169,6 +196,17 @@ export default function TrackerPage() {
             className="w-36"
           />
         )}
+
+        <button
+          type="button"
+          onClick={handleExportTrackerIcs}
+          title="Export active deadlines to calendar (.ics)"
+          aria-label="Export active deadlines to calendar (.ics)"
+          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-600 dark:text-zinc-300 text-xs font-bold transition cursor-pointer shrink-0"
+        >
+          <CalendarPlus className="h-3.5 w-3.5" />
+          .ics
+        </button>
 
         <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800/60 p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 shrink-0">
           {[
@@ -191,7 +229,7 @@ export default function TrackerPage() {
         </div>
       </div>
     );
-  }, [tabCounts, activeSubTab, uniqueTeams.length, teamOptions, selectedTeamFilter]);
+  }, [tabCounts, activeSubTab, uniqueTeams.length, teamOptions, selectedTeamFilter, handleExportTrackerIcs]);
 
   useEffect(() => {
     setPageActions(pageActions);
