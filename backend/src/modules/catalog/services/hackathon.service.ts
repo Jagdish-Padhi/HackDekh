@@ -229,7 +229,7 @@ export const getHackathonsService = async (filters: HackathonQueryFilters): Prom
   const usdToInrRate = await getUSDToINRExchangeRate();
 
   const isShowExpired = showExpired === "true";
-  const conditions: any[] = [];
+  const conditions: any[] = [{ isDuplicate: { $ne: true } }];
 
   if (platform) {
     const safePlatform = String(platform).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -269,7 +269,7 @@ export const getHackathonsService = async (filters: HackathonQueryFilters): Prom
 
   const query = conditions.length === 0 ? {} : conditions.length === 1 ? conditions[0] : { $and: conditions };
 
-  let list = await hackathon.find(query).select("-description -stages -__v").lean();
+  let list = await hackathon.find(query).select("-description -stages -canonicalApplyUrl -normalizedTitle -__v").lean();
 
   const nowMs = Date.now();
   const activeList: any[] = [];
@@ -343,16 +343,27 @@ export const getHackathonBySlugService = async (slugOrId: string) => {
   const key = slugOrId.trim();
   if (!key) return null;
 
-  const doc: any = await hackathon
-    .findOne({
-      $or: [
-        { slug: key },
-        ...(key.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: key }] : []),
-      ],
-    })
+  const matcher = {
+    $or: [
+      { slug: key },
+      ...(key.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: key }] : []),
+    ],
+  };
+
+  // Prefer canonical (non-duplicate) document on slug collision
+  let doc: any = await hackathon
+    .findOne({ $and: [matcher, { isDuplicate: { $ne: true } }] })
     .lean();
 
-  if (!doc) return null;
+  if (!doc) {
+    const dup: any = await hackathon.findOne(matcher).lean();
+    if (!dup) return null;
+    if (dup.canonicalHackathonId) {
+      doc = (await hackathon.findById(dup.canonicalHackathonId).lean()) || dup;
+    } else {
+      doc = dup;
+    }
+  }
 
   const usdToInrRate = await getUSDToINRExchangeRate();
   doc.prize = convertAndFormatPrizeToINR(doc.prize, doc.platform, usdToInrRate);

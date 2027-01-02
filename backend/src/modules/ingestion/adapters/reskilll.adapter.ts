@@ -5,6 +5,7 @@ import { asyncHandler } from "../../../shared/utils/asyncHandler.ts";
 import { ApiResponse } from "../../../shared/responses/apiResponse.ts";
 import { ApiError } from "../../../shared/errors/apiError.ts";
 import { axiosGetWithRetry } from "../utils/scraperUtils.ts";
+import { upsertNormalizedHackathon } from "../utils/dedupUtils.ts";
 
 const RESKILLL_URL = "https://reskilll.com/allHacks";
 
@@ -96,11 +97,7 @@ export async function scrapeReskilllData() {
     let saveCount = 0;
     for (const hack of normalizedList as any[]) {
       try {
-        await hackathon.findOneAndUpdate(
-          { slug: hack.slug, platform: hack.platform },
-          { $set: hack },
-          { upsert: true, returnDocument: "after" }
-        );
+        await upsertNormalizedHackathon(hack);
         saveCount++;
       } catch (err: any) {
         console.error(`[Reskilll DB Error] Failed to save slug ${hack.slug}:`, err.message);

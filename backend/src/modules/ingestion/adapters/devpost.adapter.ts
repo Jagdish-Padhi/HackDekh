@@ -5,6 +5,7 @@ import { asyncHandler } from "../../../shared/utils/asyncHandler.ts";
 import { ApiResponse } from "../../../shared/responses/apiResponse.ts";
 import { ApiError } from "../../../shared/errors/apiError.ts";
 import { axiosGetWithRetry } from "../utils/scraperUtils.ts";
+import { upsertNormalizedHackathon } from "../utils/dedupUtils.ts";
 
 const DEVPOST_API_URL = "https://devpost.com/api/hackathons";
 const DEVPOST_DETAIL_CONCURRENCY = 5;
@@ -299,11 +300,7 @@ export async function scrapeDevpostData() {
     let saveCount = 0;
     for (const hack of normalizedList as any[]) {
       try {
-        await hackathon.findOneAndUpdate(
-          { slug: hack.slug, platform: hack.platform },
-          { $set: hack },
-          { upsert: true, returnDocument: 'after' }
-        );
+        await upsertNormalizedHackathon(hack);
         saveCount++;
       } catch (err: any) {
         console.error(`[Devpost DB Error] Failed to save slug ${hack.slug}:`, err.message);
