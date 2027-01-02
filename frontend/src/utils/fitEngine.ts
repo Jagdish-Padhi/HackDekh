@@ -33,7 +33,16 @@ export type FitAnalysisResult = {
 const LOCAL_PREFS_KEY = "hackdekh_fit_preferences";
 
 export const AVAILABLE_MODES = ["online", "in-person", "hybrid"] as const;
-export const AVAILABLE_PLATFORMS = ["Devfolio", "Unstop", "Devpost", "MLH", "Hack2Skill"] as const;
+export const AVAILABLE_PLATFORMS = [
+  "Devfolio",
+  "Unstop",
+  "Devpost",
+  "MLH",
+  "Hack2Skill",
+  "WeMakeDevs",
+  "HackerEarth",
+  "Reskilll",
+] as const;
 
 export const DEFAULT_PREFERENCES: Required<UserPreferences> = {
   homeCity: "",
