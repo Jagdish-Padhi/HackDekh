@@ -3,6 +3,9 @@ import formatUnstop from "./unstop.normalizer.ts";
 import formatDevpost from "./devpost.normalizer.ts";
 import formatMLH from "./mlh.normalizer.ts";
 import formatHack2Skill from "./hack2skill.normalizer.ts";
+import formatWeMakeDevs from "./wemakedevs.normalizer.ts";
+import formatHackerEarth from "./hackerearth.normalizer.ts";
+import formatReskilll from "./reskilll.normalizer.ts";
 
 export function universalFormatter(rawData: any, platform: string) {
   switch (platform.toLowerCase()) {
@@ -20,6 +23,15 @@ export function universalFormatter(rawData: any, platform: string) {
 
     case "hack2skill":
       return formatHack2Skill(rawData);
+
+    case "wemakedevs":
+      return formatWeMakeDevs(rawData);
+
+    case "hackerearth":
+      return formatHackerEarth(rawData);
+
+    case "reskilll":
+      return formatReskilll(rawData);
 
     default:
       throw new Error("Unsupported platform");

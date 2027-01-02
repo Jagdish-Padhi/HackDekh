@@ -3,6 +3,9 @@ import { scrapeUnstopData } from "../adapters/unstop.adapter.ts";
 import { scrapeDevpostData } from "../adapters/devpost.adapter.ts";
 import { scrapeMLHData } from "../adapters/mlh.adapter.ts";
 import { scrapeHack2SkillData } from "../adapters/hack2skill.adapter.ts";
+import { scrapeWeMakeDevsData } from "../adapters/wemakedevs.adapter.ts";
+import { scrapeHackerEarthData } from "../adapters/hackerearth.adapter.ts";
+import { scrapeReskilllData } from "../adapters/reskilll.adapter.ts";
 import { invalidateHackathonCache } from "../../../infrastructure/cache/redis.ts";
 import { sendScraperHealthAlert } from "../../../infrastructure/notifications/alert.service.ts";
 
@@ -22,6 +25,9 @@ export async function runAllScrapers(): Promise<IngestionRunSummary> {
     { name: "Devpost", run: scrapeDevpostData },
     { name: "MLH", run: scrapeMLHData },
     { name: "Hack2Skill", run: scrapeHack2SkillData },
+    { name: "WeMakeDevs", run: scrapeWeMakeDevsData },
+    { name: "HackerEarth", run: scrapeHackerEarthData },
+    { name: "Reskilll", run: scrapeReskilllData },
   ];
 
   const results: IngestionRunSummary["results"] = [];

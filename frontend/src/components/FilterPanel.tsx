@@ -140,6 +140,9 @@ const platformOptions: Option[] = [
     { label: 'Devpost', value: 'Devpost' },
     { label: 'MLH', value: 'MLH' },
     { label: 'Hack2Skill', value: 'Hack2Skill' },
+    { label: 'WeMakeDevs', value: 'WeMakeDevs' },
+    { label: 'HackerEarth', value: 'HackerEarth' },
+    { label: 'Reskilll', value: 'Reskilll' },
 ]
 
 const modeOptions: Option[] = [
