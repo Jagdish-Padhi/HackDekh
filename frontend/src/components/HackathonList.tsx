@@ -197,31 +197,22 @@ const HackathonList = () => {
     const loadTrackedHackathons = useCallback(async () => {
         if (!isAuthenticated) return;
         try {
-            const userTeams = await teamApi.getUserTeams();
-            setTeams(userTeams);
+            const { teams: userTeams, participations } = await teamApi.getAllParticipations();
+            setTeams(Array.isArray(userTeams) ? userTeams : []);
             const mapping: Record<string, {
                 teamId: string;
                 participationId: string;
                 status: 'tracking' | 'active' | 'eliminated' | 'finalist' | 'won';
             }> = {};
 
-            // Fetch all team hackathons in parallel
-            await Promise.all(
-                userTeams.map(async (t) => {
-                    try {
-                        const ths = await teamApi.getTeamHackathons(t._id);
-                        ths.forEach(th => {
-                            mapping[th.hackathon._id] = {
-                                teamId: t._id,
-                                participationId: th._id,
-                                status: th.status as any,
-                            };
-                        });
-                    } catch (err) {
-                        console.error(`Failed to load hackathons for team ${t._id}`, err);
-                    }
-                })
-            );
+            (Array.isArray(participations) ? participations : []).forEach((th) => {
+                if (!th?.hackathon?._id || !th?.teamInfo?._id) return;
+                mapping[th.hackathon._id] = {
+                    teamId: th.teamInfo._id,
+                    participationId: th._id,
+                    status: th.status as any,
+                };
+            });
 
             setTrackedHackathons(mapping);
         } catch (error) {

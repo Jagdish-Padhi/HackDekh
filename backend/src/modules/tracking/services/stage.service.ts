@@ -159,50 +159,6 @@ export async function deleteStage(stageId: string, userId: Types.ObjectId) {
     return true;
 }
 
-// ─── Add / Update Reflection ──────────────────────────────────────────────────
-export async function addReflection(
-    stageId: string,
-    userId: Types.ObjectId,
-    note: string
-) {
-    const { stage } = await getTeamMembersForStage(stageId, userId);
-    if (!stage) return null;
-
-    const existingIndex = stage.reflections.findIndex(
-        (r: any) => String(r.user) === String(userId)
-    );
-
-    if (existingIndex >= 0) {
-        (stage.reflections as any)[existingIndex] = { user: userId, note };
-    } else {
-        (stage.reflections as any).push({ user: userId, note });
-    }
-
-    (stage as any).pendingReflectionFor = ((stage as any).pendingReflectionFor || []).filter(
-        (uid: any) => String(uid) !== String(userId)
-    );
-
-    await stage.save();
-
-    return Stage.findById(stageId)
-        .populate('reflections.user', 'username fullName')
-        .populate('pendingReflectionFor', 'username fullName');
-}
-
-// ─── Get Pending Reflections for a User ───────────────────────────────────────
-export async function getPendingReflections(userId: Types.ObjectId) {
-    return Stage.find({ pendingReflectionFor: userId })
-        .select('name result deadline teamHackathon')
-        .populate({
-            path: 'teamHackathon',
-            select: 'hackathon team',
-            populate: [
-                { path: 'hackathon', select: 'title platform' },
-                { path: 'team', select: 'name' },
-            ],
-        });
-}
-
 // ─── Deep Canonical Stage Name Helper ─────────────────────────────────────────
 export function getCanonicalStageName(name: string): string {
     const val = name.trim().toLowerCase();
@@ -265,28 +221,4 @@ export async function stageExists(thId: string, name: string, excludeStageId?: s
         const canonical = getCanonicalStageName(s.name);
         return canonical === targetCanonical;
     });
-}
-
-// ─── Remove Reflection ────────────────────────────────────────────────────────
-export async function removeReflection(
-    stageId: string,
-    userId: Types.ObjectId
-) {
-    const { stage } = await getTeamMembersForStage(stageId, userId);
-    if (!stage) return null;
-
-    (stage as any).reflections = stage.reflections.filter(
-        (r: any) => String(r.user) !== String(userId)
-    );
-
-    // Put user back into pendingReflectionFor if not present
-    if (!(stage.pendingReflectionFor || []).some((uid: any) => String(uid) === String(userId))) {
-        (stage.pendingReflectionFor as any).push(userId);
-    }
-
-    await stage.save();
-
-    return Stage.findById(stageId)
-        .populate('reflections.user', 'username fullName')
-        .populate('pendingReflectionFor', 'username fullName');
 }

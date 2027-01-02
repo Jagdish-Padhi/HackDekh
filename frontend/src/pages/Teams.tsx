@@ -272,22 +272,20 @@ export default function TeamsPage() {
       setLoading(true);
     }
     try {
-      const data = await teamApi.getUserTeams();
+      const { teams: fetchedTeams, participations: fetchedParticipations } = await teamApi.getAllParticipations();
+      const data = Array.isArray(fetchedTeams) ? fetchedTeams : [];
       setTeams(data);
 
-      // Load participations for all teams in parallel to show stats on cards
       const participationsMap: Record<string, TeamHackathon[]> = {};
-      await Promise.all(
-        data.map(async (t) => {
-          try {
-            const ths = await teamApi.getTeamHackathons(t._id);
-            participationsMap[t._id] = ths;
-          } catch (e) {
-            console.error("Failed to load participations for team", t._id, e);
-            participationsMap[t._id] = [];
-          }
-        })
-      );
+      data.forEach((t) => {
+        participationsMap[t._id] = [];
+      });
+      (Array.isArray(fetchedParticipations) ? fetchedParticipations : []).forEach((p) => {
+        const tId = p.teamInfo?._id || (typeof p.team === 'string' ? p.team : p.team?._id);
+        if (!tId) return;
+        if (!participationsMap[tId]) participationsMap[tId] = [];
+        participationsMap[tId].push(p);
+      });
       setAllParticipations(participationsMap);
 
       setTeamsData({

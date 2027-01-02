@@ -83,31 +83,3 @@ export const deleteStage = asyncHandler(async (req: AuthRequest, res: Response) 
         .status(200)
         .json(new ApiResponse(200, { stageId: String(req.params.stageId) }, 'Stage deleted successfully'));
 });
-
-// POST /teams/:id/hackathons/:thId/stages/:stageId/reflections
-export const addReflection = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const { note } = req.body;
-
-    if (!note || typeof note !== 'string' || !note.trim()) {
-        throw new ApiError(400, 'Reflection note is required');
-    }
-
-    const stage = await stageService.addReflection(String(req.params.stageId), req.user._id, note.trim());
-
-    if (!stage) {
-        throw new ApiError(404, 'Stage not found or you are not a member');
-    }
-
-    return res.status(201).json(new ApiResponse(201, stage, 'Reflection saved successfully'));
-});
-
-// DELETE /teams/:id/hackathons/:thId/stages/:stageId/reflections
-export const removeReflection = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const stage = await stageService.removeReflection(String(req.params.stageId), req.user._id);
-
-    if (!stage) {
-        throw new ApiError(404, 'Stage not found or you are not a member');
-    }
-
-    return res.status(200).json(new ApiResponse(200, stage, 'Reflection deleted successfully'));
-});
