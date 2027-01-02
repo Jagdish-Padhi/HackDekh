@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   Calendar,
+  CalendarPlus,
   Copy,
   ExternalLink,
   MapPin,
@@ -21,6 +24,7 @@ import {
   saveLocalPreferences,
 } from "../utils/fitEngine";
 import { useSeo } from "../utils/useSeo";
+import { buildIcsFromHackathons, downloadIcsFile } from "../utils/calendarExport";
 
 type HackathonDetailData = {
   _id: string;
@@ -61,6 +65,11 @@ export default function HackathonDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [, setTracking] = useState(false);
   const [isTracked, setIsTracked] = useState(false);
+  const [trackedParticipation, setTrackedParticipation] = useState<{
+    id: string;
+    teamId: string;
+    alertEnabled: boolean;
+  } | null>(null);
   const [showFitModal, setShowFitModal] = useState(false);
   const [localPreferences, setLocalPreferences] = useState<UserPreferences | null>(() => loadLocalPreferences());
 
@@ -104,25 +113,35 @@ export default function HackathonDetailPage() {
   useEffect(() => {
     if (!isAuthenticated || !hackathon?._id) {
       setIsTracked(false);
+      setTrackedParticipation(null);
       return;
     }
 
     if (Array.isArray(trackerData)) {
-      setIsTracked(trackerData.some((p) => p.hackathon?._id === hackathon._id));
+      const match = trackerData.find((p) => p.hackathon?._id === hackathon._id);
+      setIsTracked(Boolean(match));
+      setTrackedParticipation(
+        match && match.teamInfo?._id
+          ? { id: match._id, teamId: match.teamInfo._id, alertEnabled: match.alertEnabled !== false }
+          : null
+      );
       return;
     }
 
     let active = true;
     (async () => {
       try {
-        const teams = await teamApi.getUserTeams();
-        const teamList = Array.isArray(teams) ? teams : [];
-        const allParts = await Promise.all(
-          teamList.map((t) => teamApi.getTeamHackathons(t._id).catch(() => []))
-        );
+        const { participations } = await teamApi.getAllParticipations();
         if (active) {
-          const found = allParts.flat().some((p) => p?.hackathon?._id === hackathon._id);
-          setIsTracked(found);
+          const match = (Array.isArray(participations) ? participations : []).find(
+            (p) => p?.hackathon?._id === hackathon._id
+          );
+          setIsTracked(Boolean(match));
+          setTrackedParticipation(
+            match && match.teamInfo?._id
+              ? { id: match._id, teamId: match.teamInfo._id, alertEnabled: match.alertEnabled !== false }
+              : null
+          );
         }
       } catch {
         // ignore
@@ -230,8 +249,15 @@ export default function HackathonDetailPage() {
         const created = await teamApi.createTeam({ name: "Personal" });
         targetTeamId = created._id;
       }
-      await teamApi.linkHackathon(targetTeamId, hackathon._id);
+      const linked = await teamApi.linkHackathon(targetTeamId, hackathon._id);
       setIsTracked(true);
+      if (linked?._id) {
+        setTrackedParticipation({
+          id: linked._id,
+          teamId: targetTeamId,
+          alertEnabled: linked.alertEnabled !== false,
+        });
+      }
       invalidateUserCaches();
       showToast("Hackathon tracked.", "success");
     } catch (err: any) {
@@ -245,6 +271,43 @@ export default function HackathonDetailPage() {
     } finally {
       setTracking(false);
     }
+  };
+
+  const handleToggleAlert = async () => {
+    if (!trackedParticipation) return;
+    const prev = trackedParticipation;
+    const nextEnabled = !prev.alertEnabled;
+    setTrackedParticipation({ ...prev, alertEnabled: nextEnabled });
+    try {
+      await teamApi.toggleAlert(prev.teamId, prev.id, nextEnabled);
+      invalidateUserCaches();
+      showToast(nextEnabled ? "24h deadline alerts enabled." : "24h deadline alerts muted.", "success");
+    } catch {
+      setTrackedParticipation(prev);
+      showToast("Failed to update alert preference.", "error");
+    }
+  };
+
+  const handleExportIcs = () => {
+    if (!hackathon) return;
+    const ics = buildIcsFromHackathons(
+      [
+        {
+          title: hackathon.title,
+          platform: hackathon.platform,
+          slug: hackathon.slug,
+          deadline: hackathon.deadline,
+          applyLink: hackathon.applyLink,
+          mode: hackathon.mode,
+          location: hackathon.location,
+          prize: hackathon.prize,
+          stages: orderedStages,
+        },
+      ],
+      hackathon.title
+    );
+    downloadIcsFile(ics, `${hackathon.slug || "hackathon"}-deadlines.ics`);
+    showToast("Calendar (.ics) downloaded.", "success");
   };
 
   const handleCopyShare = async () => {
@@ -334,6 +397,32 @@ export default function HackathonDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isTracked && trackedParticipation && (
+              <button
+                type="button"
+                onClick={handleToggleAlert}
+                title={trackedParticipation.alertEnabled ? "Mute 24h deadline alerts" : "Enable 24h deadline alerts"}
+                aria-label={trackedParticipation.alertEnabled ? "Mute 24h deadline alerts" : "Enable 24h deadline alerts"}
+                className={`inline-flex items-center justify-center rounded-lg border px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+                  trackedParticipation.alertEnabled
+                    ? "border-blue-200 bg-blue-50/70 text-blue-600 hover:bg-blue-100/70 dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-400"
+                    : "border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+                }`}
+              >
+                {trackedParticipation.alertEnabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            {(hackathon.deadline || orderedStages.some((s) => s.deadline)) && (
+              <button
+                type="button"
+                onClick={handleExportIcs}
+                title="Download .ics calendar file for this hackathon"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 cursor-pointer"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                Calendar
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCopyShare}

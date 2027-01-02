@@ -83,6 +83,7 @@ const hackSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-hackSchema.index({slug:1, platform:1},{unique:true});
+hackSchema.index({ slug: 1, platform: 1 }, { unique: true });
+hackSchema.index({ deadline: 1, mode: 1, platform: 1 });
 
 export default mongoose.model("Hackathon", hackSchema);

@@ -47,6 +47,11 @@ const stageSchema = new mongoose.Schema({
         },
     ],
 
+    alertSentAt: {
+        type: Date,
+        default: null,
+    },
+
 }, { timestamps: true });
 
 export default mongoose.model('Stage', stageSchema);

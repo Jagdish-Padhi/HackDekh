@@ -9,6 +9,7 @@ import {
   Check,
   Users,
   ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import { useCache } from "../context";
 import { USER_CACHE_TTL_MS } from "../context/CacheContext";
@@ -17,6 +18,7 @@ import { teamApi } from "../services";
 import type { Stage, Team, TeamHackathon } from "../types";
 import { useSeo } from "../utils/useSeo";
 import { isRegistrationStage } from "../utils/stageHelpers";
+import { findDeadlineConflicts } from "../utils/deadlineConflicts";
 
 export { isRegistrationStage };
 
@@ -145,6 +147,20 @@ export default function DashboardPage() {
     return list.sort((a, b) => a.daysRemaining - b.daysRemaining);
   }, [participations]);
 
+  const deadlineConflicts = useMemo(() => {
+    return findDeadlineConflicts(
+      upcomingDeadlines
+        .filter((d) => d.stage.deadline)
+        .map((d) => ({
+          id: d.stage._id,
+          hackathonId: d.participation.hackathon._id,
+          hackathonTitle: d.participation.hackathon.title,
+          stageName: d.stage.name,
+          deadline: d.stage.deadline as string,
+        }))
+    );
+  }, [upcomingDeadlines]);
+
   const trackingCount = participations.filter(p => p.status === 'tracking').length;
   const registeredCount = participations.filter(p => p.status === 'active').length;
   const finishedCount = participations.filter(p => ["won", "finalist", "eliminated"].includes(p.status)).length;
@@ -202,6 +218,17 @@ export default function DashboardPage() {
                 {upcomingDeadlines.length} pending
               </span>
             </div>
+
+            {deadlineConflicts.length > 0 && (
+              <div className="mb-3.5 shrink-0 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <span className="leading-snug">
+                  <strong>{deadlineConflicts.length} deadline {deadlineConflicts.length === 1 ? "clash" : "clashes"} within 48h:</strong>{" "}
+                  {deadlineConflicts[0].first.hackathonTitle} &amp; {deadlineConflicts[0].second.hackathonTitle}
+                  {deadlineConflicts[0].hoursApart <= 1 ? " (<1h apart)" : ` (${deadlineConflicts[0].hoursApart}h apart)`}
+                </span>
+              </div>
+            )}
 
             {upcomingDeadlines.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
